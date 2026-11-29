@@ -207,3 +207,13 @@ evaluation. Choose the gate's budget on disjoint active calibration
 rollouts, then compare finished answers on matched held-out cases. No
 Qwen3.5 adaptive gains have been measured in the managed native runtime.
 [Shared equations and calibration](https://github.com/HyperGAN/particle-sliders/blob/b1f780decc516808cfd3019d5e5b674457161f86/docs/strength-schedules.md).
+
+## Merge Qwen3.5 nonlinear teacher adapters
+
+Install this package with `pip install ".[merge]"`. Create one safetensors file containing the independently routed sources and their signed strengths.
+
+```sh
+particle-slider-merge --model qwen-3.5 --slider first.pt 0.75 --slider second.pt -0.4 --out merged.safetensors
+```
+
+Use the result as `--teacher merged.safetensors` with the existing evaluation commands. Legacy safetensors teachers must retain their original sibling `contract.json` and `result.json` when creating the merge. The merged file embeds those receipts. The original Qwen3.5 parent and target order are checked at load. Outer strength zero bypasses the merged effect. This exact representation retains the native parameter banks and uses approximately their combined storage.

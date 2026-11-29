@@ -80,7 +80,7 @@ def evaluate_math(workspace, output, *, deltas=None, strength=None, norm_gain=1.
     generation = dict(config["generation"], max_tokens=max_tokens)
     records = []
     teacher_strength = strength if plan is None else 0.
-    with applied_teacher(runner.model, teacher, teacher_strength, upstream, expose_slider=True) as (teacher_identity, slider):
+    with applied_teacher(runner.model, teacher, teacher_strength, upstream, expose_slider=True, model_identity=provenance) as (teacher_identity, slider):
         adaptive = CachedSteering(runner.model, slider, plan, max_tokens) if plan is not None else None
         with generations.open("x") as stream:
             for index, doc in zip(indices, docs):
