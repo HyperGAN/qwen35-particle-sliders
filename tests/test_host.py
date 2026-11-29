@@ -242,3 +242,43 @@ def test_failed_quarter_probe_blocks_next_update_and_resume(tmp_path, monkeypatc
             "resume": str(output / "assessed-full-000001.pt")}, runner=runner,
             guard=guard, finished_probe=probe)
     assert not (tmp_path / "resume").exists()
+
+
+def test_merge_replays_a_signed_teacher_rack_and_restores_host(api, tmp_path):
+    import json
+    from contextlib import ExitStack
+    from safetensors.torch import save_file
+    task = pytest.importorskip("particle_slider_merging.task")
+    from qwen35_sliders.merge import apply, merge
+
+    model = TinyQwen()
+    identity = {"workspace": {"model_id": "qwen35-08b-v1"}, "parent": "a" * 64}
+    ids = [7, 13, 21]
+    before = hidden(model, ids).detach()
+    paths = []
+    for i in range(2):
+        teacher = Slider(model, api)
+        try:
+            for branch in teacher.branches:
+                nn.init.normal_(branch.up.weight, std=.05)
+            path = tmp_path / f"teacher-{i}.safetensors"
+            save_file(teacher.state_dict(), str(path), metadata={
+                "weights_kind": "raw", "model_identity": json.dumps(identity),
+                "targets": json.dumps(teacher.names)})
+            paths.append(path)
+        finally:
+            teacher.close()
+    with ExitStack() as controls:
+        for path, strength in zip(paths, [.75, -.4]):
+            rack = controls.enter_context(apply(model, path, api, identity))
+            controls.enter_context(rack.scaled(strength))
+        reference = hidden(model, ids).detach()
+    merged = tmp_path / "merged.safetensors"
+    task.merge("qwen35", list(zip(paths, [.75, -.4])), merged, provider=merge)
+    with apply(model, merged, api, identity) as rack:
+        with rack.scaled(1.):
+            assert torch.equal(hidden(model, ids), reference)
+        with rack.scaled(0.):
+            assert torch.equal(hidden(model, ids), before)
+    assert torch.equal(hidden(model, ids), before)
+    assert not torch.equal(reference, before)

@@ -13,8 +13,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+merge = ["particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@84c285b38c56d153fb76cd643bb47346579ae29b#subdirectory=packages/particle-slider-merging"]
 test = ["pytest>=8,<10"]
 eval = ["lm-eval==0.4.13", "datasets>=4,<6"]
+
+[project.entry-points."particle_sliders.merge_backends"]
+"qwen-3.5" = "qwen35_sliders.merge:merge"
+"qwen35" = "qwen35_sliders.merge:merge"
+"qwen3.5" = "qwen35_sliders.merge:merge"
+"qwen35-particle-sliders" = "qwen35_sliders.merge:merge"
 
 [project.scripts]
 qwen35-slider = "qwen35_sliders.cli:main"

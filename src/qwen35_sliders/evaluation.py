@@ -95,7 +95,7 @@ def evaluate(workspace, output, *, deltas=None, strength=1., norm_gain=1.,
             parameter.copy_(((parameter.float()+1)*norm_gain-1).to(parameter.dtype))
     model = HFLM(pretrained=runner.model, tokenizer=runner.tokenizer, backend="causal", device=device,
                  batch_size=batch, max_length=2048, dtype="bfloat16")
-    with applied_teacher(runner.model, teacher, strength, upstream) as teacher_identity:
+    with applied_teacher(runner.model, teacher, strength, upstream, model_identity=provenance) as teacher_identity:
         result = evaluator.simple_evaluate(model=model, tasks=tasks, samples=samples, batch_size=batch,
             apply_chat_template=False, random_seed=0, numpy_random_seed=1234, torch_random_seed=1234,
             fewshot_random_seed=1234, bootstrap_iters=1000, log_samples=True)
