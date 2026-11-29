@@ -125,7 +125,7 @@ def test_training_export_and_interrupted_resume_match(api, tmp_path, monkeypatch
     import qwen35_sliders.training as training_module
 
     data = tmp_path / 'data.json'
-    data.write_text(json.dumps({key:[0,1,2,3] for key in ('train','dev','calibration')}))
+    data.write_text(json.dumps({key: [dict(prompt=f'{key} {i}') for i in range(4)] for key in ('train','dev','calibration')}))
     ids = [[1,2,3], [2,3,4], [4,5,6], [7,8,9]]
     monkeypatch.setattr(training_module, 'token_rows', lambda *args, **kwargs:
         [dict(ids=row, positive_ids=row+[10]) for row in ids])
@@ -215,7 +215,7 @@ def test_failed_quarter_probe_blocks_next_update_and_resume(tmp_path, monkeypatc
     guard = CandidateGuard(tmp_path / "candidate.json", candidate_id="test-candidate",
                            scientific_protocol={"scope": "synthetic"}, media="text",
                            cache=ObservationCache(tmp_path / "observations", detector, observe))
-    data = write("dummy-data.json", {key: [0, 1] for key in ("train", "dev", "calibration")})
+    data = write("dummy-data.json", {key: [dict(prompt=f"{key} {i}") for i in range(2)] for key in ("train", "dev", "calibration")})
     monkeypatch.setattr(training, "token_rows", lambda *args, **kwargs: [
         dict(ids=[1, 2, 3], positive_ids=[1, 2, 7]),
         dict(ids=[2, 3, 4], positive_ids=[2, 3, 7]),

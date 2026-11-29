@@ -9,7 +9,7 @@ import time
 import torch
 from safetensors.torch import save_file
 
-from .data import digest, token_rows, write_json
+from .data import digest, read_splits, token_rows, write_json
 from .host import Slider, hidden, distill, linear_deltas
 from .particle import make_game
 
@@ -88,12 +88,12 @@ def train_particle(config, *, runner=None, guard=None, finished_probe=None):
     output = Path(config["output"])
     if type(config.get("steps")) is not int or config["steps"] < 1:
         raise ValueError("Particle training requires a positive integer step budget")
+    data = read_splits(config["data"], ("train", "dev", "calibration"))
     output.mkdir(parents=True)
     torch.set_num_threads(config.get("cpu_threads", 4))
     torch.manual_seed(config.get("seed", 7))
     runner, identity = load_host(config["workspace"], config.get("device", "cuda")) if runner is None else runner
     model = runner.model
-    data = json.loads(Path(config["data"]).read_text())
     splits = {key: token_rows(runner.tokenizer, data[key], max_tokens=config.get("max_tokens", 384))
               for key in ("train", "dev", "calibration")}
     slider = Slider(model, api, scope=config.get("scope", "all"))
@@ -208,12 +208,12 @@ def train_lora(config):
     torch.set_num_threads(config.get("cpu_threads", 4))
     torch.manual_seed(config.get("seed", 7))
     output = Path(config["output"])
+    data = read_splits(config["data"], ("train", "dev"))
     output.mkdir(parents=True, exist_ok=True)
     if (output / "result.json").exists():
         raise FileExistsError(output)
     runner, identity = load_host(config["workspace"], config.get("device", "cuda"))
     model = runner.model
-    data = json.loads(Path(config["data"]).read_text())
     splits = {key:token_rows(runner.tokenizer, data[key], max_tokens=config.get("max_tokens", 384)) for key in ("train", "dev")}
     slider = Slider(model, ordinary=True, scope=config.get("scope", "all"), rank=config.get("rank", 8))
     optimizer = torch.optim.AdamW(slider.parameters(), lr=config.get("lr", 1e-4), weight_decay=.01)
