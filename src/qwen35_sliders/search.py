@@ -32,6 +32,8 @@ def checked_result(config, upstream):
         raise ValueError('Run did not complete the declared training horizon')
     if result.get('raw_sha256') != digest(root/'particle.safetensors'):
         raise ValueError('Cached RAW artifact differs from the completed run')
+    if result.get('deltas_sha256') != digest(root/'deltas.safetensors'):
+        raise ValueError('Cached distilled deltas differ from the completed run')
     off = result['initial']
     for key in ('raw', 'student'):
         values = result[key]
@@ -57,6 +59,7 @@ def finished_answers(workspace, path, development, *, device, teacher=None):
     expected = digest(teacher) if teacher else None
     if (artifact['teacher_sha256'] != expected or artifact['strength'] != strength
             or artifact['deltas_sha256'] is not None or artifact['norm_gain'] != 1.0
+            or 'step_gains' in artifact or 'adaptive_steering' in artifact
             or protocol['seed'] != development['seed']
             or protocol['selection_offset'] != development['offset']
             or protocol['generation']['max_tokens'] != development['max_tokens']
@@ -68,7 +71,9 @@ def finished_answers(workspace, path, development, *, device, teacher=None):
     rows = [json.loads(line) for line in generations.read_text().splitlines()]
     if ([row['example_index'] for row in rows] != protocol['indices']
             or len(set(protocol['indices'])) != len(rows)
-            or any(row['sample'] != 0 or not 0 <= row['score'] <= 1 for row in rows)):
+            or any(row['sample'] != 0 or type(row.get('truncated')) is not bool
+                   or type(row.get('score')) not in (int, float) or not 0 <= row['score'] <= 1
+                   or 'effective_strengths' in row or 'adaptive_steering' in row for row in rows)):
         raise ValueError('Finished-answer rows differ from the declared matched cases')
     identity = {key: report[key] for key in
                 ('model_id', 'source_version_id', 'config_id', 'validation_sha256', 'runtime', 'protocol')}
@@ -106,8 +111,9 @@ def search(spec, *, guard_for=None, finished_probe=None):
         require_no_weight_ema(config.get('ema_decay'))
         if not 1 <= config['steps'] <= 256:
             raise ValueError('Search trial must be bounded to 1..256 steps')
-        if (Path(config['output'])/'result.json').exists():
-            checked_result(config, upstream)
+        trial = Path(config['output'])
+        if (trial / 'result.json').exists() and json.loads((trial / 'contract.json').read_text())['config'] != config:
+            raise ValueError('Cached recipe differs; use a fresh output directory')
 
     def run(config, path, log_path):
         guard = guard_for(config) if guarded else None
@@ -133,6 +139,13 @@ def search(spec, *, guard_for=None, finished_probe=None):
             guard.require_selection(checkpoint)
         return result, comparison
 
+    # A replay can stop on a new guard verdict or unfinished answers. Only a
+    # completed selection below may publish a winner for the current evidence.
+    selected_path = root / 'selected.json'
+    selected_path.unlink(missing_ok=True)
+    for config in configs:
+        if (Path(config['output']) / 'result.json').exists():
+            checked_result(config, upstream)
     for index, config in enumerate(configs):
         try:
             result, comparison = run(config, root/f'trial-{index:02d}.json', root/f'trial-{index:02d}.log')
@@ -172,7 +185,7 @@ def search(spec, *, guard_for=None, finished_probe=None):
     top = max(record['intended_effect'] for record in eligible)
     winners = [record for record in eligible if record['intended_effect'] == top]
     if len(winners) > 1:
-        write_json(root/'selected.json', dict(trials=[record['index'] for record in winners],
+        write_json(selected_path, dict(trials=[record['index'] for record in winners],
                                              intended_effect=top))
         return
 
@@ -181,7 +194,8 @@ def search(spec, *, guard_for=None, finished_probe=None):
     selected = dict(trial=best['index'], criterion='mean matched finished-answer score ON minus OFF',
                     intended_effect=top, config=final, comparison_identity=reference)
     final_path = root/'final.json'
-    _, comparison = run(final, final_path, root/'final.log')
+    final_result, comparison = run(final, final_path, root/'final.log')
     if comparison != reference:
         raise ValueError('Final run does not share the trials\' held-out data, base and OFF baseline')
-    write_json(root/'selected.json', selected)
+    selected.update(raw_sha256=final_result['raw_sha256'], deltas_sha256=final_result['deltas_sha256'])
+    write_json(selected_path, selected)

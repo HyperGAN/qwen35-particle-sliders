@@ -26,7 +26,11 @@ The search ranks the nonlinear RAW teacher by the mean change in
 scored finished answers between strength 1 and OFF. Every development
 question counts equally. Trials share the same model, questions, prompt,
 sampling settings, seed, and token budget. Truncated runs are unmeasured.
-Ties are retained without automatically training a final candidate.
+Ties are retained without automatically training a final candidate. A cached
+measurement must use the same constant strength, and each answer must have
+a recorded truncation status. A replay that cannot qualify answers clears
+the previous selection. A completed final fit records the SHA-256 hashes
+of its RAW weights and distilled deltas in the selection.
 
 The hidden-response RMS and SSE in `result.json` describe how closely the
 raw teacher or distilled student matches intermediate training targets.

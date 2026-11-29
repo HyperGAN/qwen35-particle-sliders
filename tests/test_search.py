@@ -17,7 +17,7 @@ from test_host import TinyQwen
 def search_fixture(tmp_path, monkeypatch):
     torch.set_num_threads(1)
     data = tmp_path/'data.json'
-    write_json(data, {key:[0,1,2,3] for key in ('train','dev','calibration')})
+    write_json(data, {key: [dict(prompt=f'{key} {i}') for i in range(4)] for key in ('train','dev','calibration')})
     ids = [[1,2,3],[2,3,4],[4,5,6],[7,8,9]]
     monkeypatch.setattr(training,'token_rows',lambda *args,**kwargs:
         [dict(ids=row,positive_ids=row+[10]) for row in ids])
@@ -60,6 +60,8 @@ def test_search_ranks_finished_answers_and_reuses_cached_results(search_fixture)
     results = json.loads((root/'search-results.json').read_text())
     selected = json.loads((root/'selected.json').read_text())
     assert selected['trial'] == 0
+    assert selected['raw_sha256'] == digest(root / 'final/particle.safetensors')
+    assert selected['deltas_sha256'] == digest(root / 'final/deltas.safetensors')
     assert [r['intended_effect'] for r in results] == [0.5, 0.0]
     assert len({r['result']['student']['off_sse'] for r in results})==1
     for record in results:
@@ -111,14 +113,16 @@ def test_search_rejects_a_different_off_baseline(search_fixture):
     assert len(calls)==3
 
 
-def test_cached_search_refuses_replaced_raw_weights(search_fixture):
+@pytest.mark.parametrize('filename,message', [('particle.safetensors', 'Cached RAW artifact differs'),
+                                               ('deltas.safetensors', 'Cached distilled deltas differ')])
+def test_cached_search_refuses_replaced_weights(search_fixture, filename, message):
     spec, calls = search_fixture
     search_module.search(spec)
-    raw = Path(spec['output']) / 'trial-00' / 'particle.safetensors'
-    replacement = Path(spec['output']) / 'trial-01' / 'particle.safetensors'
-    raw.write_bytes(replacement.read_bytes())
-    with pytest.raises(ValueError, match='Cached RAW artifact differs'):
+    root = Path(spec['output'])
+    (root / 'trial-00' / filename).write_bytes((root / 'trial-01' / filename).read_bytes())
+    with pytest.raises(ValueError, match=message):
         search_module.search(spec)
+    assert not (root / 'selected.json').exists()
     assert len(calls) == 3
 
 
@@ -142,3 +146,39 @@ def test_failed_candidate_does_not_prevent_testing_other_candidates(search_fixtu
     assert not (root / "trial-00/development-on.json").exists()
     assert json.loads((root / "selected.json").read_text())["trial"] == 1
     assert [Path(config["output"]).name for config in calls] == ["trial-01", "final"]
+
+
+@pytest.mark.parametrize("field", ["step_gains", "adaptive_steering"])
+def test_replay_rejects_scheduled_treatment_as_constant_strength(search_fixture, field):
+    spec, _ = search_fixture
+    search_module.search(spec)
+    root = Path(spec["output"])
+    path = root / "trial-00/development-on.json"
+    report = json.loads(path.read_text())
+    report["artifact"][field] = [0.5]
+    write_json(path, report)
+    with pytest.raises(ValueError, match="declared artifact"):
+        search_module.search(spec)
+    assert not (root / "selected.json").exists()
+
+
+@pytest.mark.parametrize("truncated", [True, None])
+def test_replay_cannot_keep_a_previous_selection_after_unmeasured_answers(search_fixture, truncated):
+    spec, calls = search_fixture
+    search_module.search(spec)
+    root = Path(spec["output"])
+    path = root / "development-off.json"
+    generations = path.with_suffix(".generations.jsonl")
+    rows = [json.loads(line) for line in generations.read_text().splitlines()]
+    rows[0]["truncated"] = truncated
+    generations.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    report = json.loads(path.read_text())
+    write_json(path, {**report, "generations_sha256": digest(generations)})
+    if truncated is True:
+        search_module.search(spec)
+        assert all(row["intended_effect"] is None for row in json.loads((root / "search-results.json").read_text()))
+    else:
+        with pytest.raises(ValueError, match="matched cases"):
+            search_module.search(spec)
+    assert len(calls) == 3
+    assert not (root / "selected.json").exists()
