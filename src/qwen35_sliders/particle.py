@@ -1,6 +1,7 @@
 """Qwen response binding for the shared ParticleGAN engine; no local GAN loss."""
 from dataclasses import dataclass
 import torch
+from particlegan.recipes import DEFAULT_RECIPE
 
 from .host import hidden
 
@@ -38,6 +39,6 @@ def make_game(model, slider, training, config, api):
     game = api.ConditionalParticleGAN(HiddenBackend(model, slider), rows, critic,
         conditions=conditions, particles=slider.particles,
         response_domain="continuous_vector", penalty_input_domain="continuous",
-        response_scale=scale, preset="bispf_optimized", batch_size=config.get("batch", 4),
+        response_scale=scale, preset=DEFAULT_RECIPE, batch_size=config.get("batch", 4),
         seed=config.get("seed", 7), total_steps=config["steps"], recipe_overrides=overrides)
     return game
