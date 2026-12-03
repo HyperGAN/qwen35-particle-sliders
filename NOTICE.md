@@ -1,6 +1,6 @@
-Current training uses HyperGAN/particle-sliders core 0.15.2 and released
-255BITS/ParticleGAN 0.11.1 (MIT), tag commit
-b86f0379b4d887f4cde88d686aedc04661a2b61b. Exact shared-core pin is in
+Current training uses HyperGAN/particle-sliders core 0.16.0 and released
+HyperGAN/ParticleGAN 0.16.0 (MIT), tag commit
+0ee34a042146c8cfda9e0200783870b6b33eee83. Exact shared-core pin is in
 pyproject.toml; the core verifies the ParticleGAN release source closure.
 GAN mathematics is imported from ParticleGAN; the routed architecture and ridge
 fitter are imported from particle-sliders. No GAN loss is copied into this repo.

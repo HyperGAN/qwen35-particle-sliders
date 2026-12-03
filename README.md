@@ -11,8 +11,8 @@ achieved that yet. Nothing has been submitted to Delta League, and the research
 PR is closed.** The last training run has finished; no training job is currently
 running from this project session.
 
-Current training code uses **ParticleGAN 0.11.1 through the shared
-[particle-sliders core](https://github.com/HyperGAN/particle-sliders)**. The
+Fresh training uses **stock Unified v17 from ParticleGAN 0.16.0** through the shared
+[particle-sliders core](https://github.com/HyperGAN/particle-sliders). The
 results below belong to the earlier v0.1.0 experiment; the dependency update does
 not establish a new model result.
 

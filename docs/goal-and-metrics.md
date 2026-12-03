@@ -1,7 +1,7 @@
 # Goal: a particle slider that beats the original Qwen model
 
-Train and tune a particle slider for Qwen3.5-0.8B using ParticleGAN 0.11.1 through
-`particle-sliders-core` 0.13.0. Keep the original model weights frozen. Find a
+Train and tune a particle slider for Qwen3.5-0.8B using the stock Unified v17 recipe in
+ParticleGAN 0.16.0 through `particle-sliders-core` 0.16.0. Keep the original model weights frozen. Find a
 promising slider, compare it with the slider OFF on real questions, and produce
 a verified weight patch only if the particle-derived model demonstrates a clear,
 repeatable quality improvement. Supervised LoRA is a historical comparison,
