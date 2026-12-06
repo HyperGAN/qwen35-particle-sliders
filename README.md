@@ -42,7 +42,7 @@ This repository provides Python code and command-line tools, not a visual slider
 
 ## What makes this a particle slider?
 
-The adapters share a bank of 128 learned vectors called **particles**. Each
+The fresh adapters share a bank of 256 learned four-dimensional vectors called **particles**. The historical rank-8 adapters shared 128. Each
 adapter uses the model's intermediate values to choose how to mix information
 from that bank. This lets its adjustment depend on the input, rather than
 always applying the same linear transformation.
