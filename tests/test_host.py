@@ -122,7 +122,7 @@ def test_training_export_and_interrupted_resume_match(api, tmp_path, monkeypatch
     """Exercise the actual training entrypoint, checkpoint and raw-weight student export."""
     import json
     from safetensors.torch import load_file
-    import qwen35_sliders.training as training_module
+    import qwen35_sliders.pg0160.training as training_module
 
     data = tmp_path / 'data.json'
     data.write_text(json.dumps({key: [dict(prompt=f'{key} {i}') for i in range(4)] for key in ('train','dev','calibration')}))
@@ -157,7 +157,9 @@ def test_training_export_and_interrupted_resume_match(api, tmp_path, monkeypatch
         training_module.train_particle(dict(config, output=str(interrupted)), runner=runner())
     monkeypatch.setattr(training_module, 'make_game', factory)
     resumed = tmp_path / 'resumed'
-    training_module.train_particle(dict(config, output=str(resumed),
+    # An unlabelled old FULL must select the byte-identical legacy trainer.
+    from qwen35_sliders.training import train_particle
+    train_particle(dict(config, output=str(resumed),
         resume=str(interrupted/'continuation.pt')), runner=runner())
     for filename in ('particle.safetensors','distilled.safetensors','deltas.safetensors'):
         left, right = load_file(full/filename), load_file(resumed/filename)

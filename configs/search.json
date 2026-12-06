@@ -1,11 +1,12 @@
 {
-  "output": "/ml2/deltaleague/runs/particle-search-pg0160-v1",
+  "output": "/ml2/deltaleague/runs/particle-search-anima-2b-v2",
   "development": {"offset": 0, "limit": 16, "seed": 1000, "max_tokens": 8192},
   "base": {
     "ema_decay": null,
     "workspace": "/ml2/deltaleague/experiment",
     "data": "/ml2/deltaleague/data/gsm-v1.json",
-    "scope": "all",
+    "profile": "anima-2b-v2",
+    "scope": "qkvo",
     "device": "cuda",
     "seed": 7,
     "steps": 32,
