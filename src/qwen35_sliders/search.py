@@ -9,7 +9,13 @@ import sys
 from .data import digest, write_json
 from .math_evaluation import evaluate_math
 from .training import implementation_identity, train_particle
-from .upstream import load
+from .cycle28 import LEGACY, PROFILE, runtime
+
+
+def _saved_config(config):
+    if config.get("profile") == LEGACY:
+        return {key: value for key, value in config.items() if key != "profile"}
+    return config
 
 
 def checked_result(config, upstream):
@@ -17,12 +23,12 @@ def checked_result(config, upstream):
     contract_path, result_path = root/'contract.json', root/'result.json'
     contract = json.loads(contract_path.read_text())
     result = json.loads(result_path.read_text())
-    if contract['config'] != config:
+    if contract['config'] != _saved_config(config):
         raise ValueError('Cached recipe differs; use a fresh output directory')
     if result.get('contract_sha256') != digest(contract_path):
         raise ValueError('Result is not bound to its saved run contract')
     if (contract.get('upstream') != upstream or result.get('upstream') != upstream
-            or contract.get('implementation') != implementation_identity()
+            or contract.get('implementation') != implementation_identity(config.get("profile", PROFILE))
             or contract.get('data_sha256') != digest(config['data'])):
         raise ValueError('Cached source/data identity differs; use a fresh output directory')
     if (result.get('selected') != 'raw' or result.get('metric') != 'raw_hidden_rms'
@@ -99,9 +105,12 @@ def search(spec, *, guard_for=None, finished_probe=None):
         raise ValueError('Use the predeclared development slice and generation protocol')
     root = Path(spec['output'])
     root.mkdir(parents=True, exist_ok=True)
-    upstream = load(spec['base'].get('upstream')).identity
+    profile = spec['base'].get('profile', PROFILE)
+    upstream = runtime(profile, spec['base'].get('upstream')).identity
     records, reference = [], None
     base = dict(spec['base'])
+    if profile == PROFILE:
+        base['profile'] = profile
     from particle_sliders.weight_policy import require_no_weight_ema
     require_no_weight_ema(base.get('ema_decay'))
     base['ema_decay'] = None
@@ -112,7 +121,7 @@ def search(spec, *, guard_for=None, finished_probe=None):
         if not 1 <= config['steps'] <= 256:
             raise ValueError('Search trial must be bounded to 1..256 steps')
         trial = Path(config['output'])
-        if (trial / 'result.json').exists() and json.loads((trial / 'contract.json').read_text())['config'] != config:
+        if (trial / 'result.json').exists() and json.loads((trial / 'contract.json').read_text())['config'] != _saved_config(config):
             raise ValueError('Cached recipe differs; use a fresh output directory')
 
     def run(config, path, log_path):

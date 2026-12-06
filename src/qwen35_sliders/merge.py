@@ -9,6 +9,7 @@ from safetensors.torch import load_file
 
 from .data import digest
 from .host import Slider, targets
+from .cycle28 import PROFILE, LEGACY, WinnerSlider, runtime
 
 MODEL = "qwen-3.5"
 
@@ -46,33 +47,42 @@ def _packet(path):
             values = json.loads(contract.read_text())
             identity, names = values["identity"], values["names"]
         state = load_file(str(path))
+    profile = meta.get("profile", LEGACY)
+    if profile not in (LEGACY, PROFILE):
+        raise ValueError("Unknown Qwen3.5 adapter profile")
+    modern = profile == PROFILE
+    rank, width, count = (16, 96, 256) if modern else (8, 48, 128)
+    routing = "routed" if modern else "bridge"
     if (not isinstance(names, list) or not names or len(names) != len(set(names))
             or not all(isinstance(n, str) and LANGUAGE.fullmatch(n) for n in names)
-            or tuple(state["particles"].shape) != (128, 4)):
+            or tuple(state["particles"].shape) != (count, 4)):
         raise ValueError("Invalid Qwen3.5 target order or particle bank")
     expected = {"particles"}
     for i in range(len(names)):
         p = f"branches.{i}."
         down, up = state[p + "down.weight"], state[p + "up.weight"]
-        if down.ndim != 2 or up.ndim != 2 or down.shape[0] != 8 or up.shape[1] != 8:
-            raise ValueError("Invalid rank-eight Qwen3.5 projections")
+        if down.ndim != 2 or up.ndim != 2 or down.shape[0] != rank or up.shape[1] != rank:
+            raise ValueError("Invalid Qwen3.5 projections")
         expected.update((p + "down.weight", p + "up.weight"))
-        for part, widths in [("router", [8, 16, 16, 16, 4]), ("net", [12, 48, 48, 48, 8])]:
+        for part, widths in [("router", [rank, 16, 16, 16, 4]), ("net", [rank + 4, width, width, width, rank])]:
             for layer, (a, b) in enumerate(zip(widths, widths[1:])):
-                k = f"{p}bridge.{part}.{2 * layer}"
+                k = f"{p}{routing}.{part}.{2 * layer}"
                 if tuple(state[k + ".weight"].shape) != (b, a) or tuple(state[k + ".bias"].shape) != (b,):
                     raise ValueError("Invalid Qwen3.5 routed MLP")
                 expected.update((k + ".weight", k + ".bias"))
     if set(state) != expected or not all(v.is_floating_point() and v.isfinite().all() for v in state.values()):
         raise ValueError("Invalid tensor set or nonfinite Qwen3.5 teacher")
-    return state, _base(identity), names
+    return state, _base(identity), names, profile
 
 
 def _identity(path, model):
     if model != MODEL:
         raise ValueError("Expected the Qwen3.5 model")
-    state, base, names = _packet(path)
-    return {"base": base, "targets": names, "schema": {k: list(v.shape) for k, v in state.items()}}
+    state, base, names, profile = _packet(path)
+    signature = {"base": base, "targets": names, "schema": {k: list(v.shape) for k, v in state.items()}}
+    if profile == PROFILE:
+        signature["profile"] = profile
+    return signature
 
 
 def _companions(path):
@@ -91,8 +101,9 @@ def merge(request):
 
 
 class TeacherRack:
-    def __init__(self, sources):
+    def __init__(self, sources, identity):
         self.sources = sources
+        self.identity = identity
 
     @contextmanager
     def scaled(self, strength):
@@ -103,25 +114,32 @@ class TeacherRack:
 
 
 @contextmanager
-def apply(model, path, api, identity):
+def apply(model, path, api, identity, *, upstream=None):
     from particle_slider_merging.union import open_rack
     with ExitStack() as stack:
         leaves = stack.enter_context(open_rack([(path, 1.)], model=MODEL))
         sources = []
         for src, weight in leaves:
-            state, base, names = _packet(src)
+            state, base, names, profile = _packet(src)
+            leaf_api = api or runtime(profile, upstream)
             if identity is None or base != _base(identity):
                 raise ValueError("The Qwen3.5 parent differs from the trained teacher")
-            for scope in ("all", "attention"):
-                if names == list(targets(model, scope)):
-                    break
+            if profile == PROFILE:
+                slider = WinnerSlider(model)
+                if names != slider.names:
+                    slider.close()
+                    raise ValueError("Qwen3.5 cycle28 projection order differs from the current model")
             else:
-                raise ValueError("Qwen3.5 projection order differs from the current model")
-            slider = Slider(model, api, scope=scope)
+                for scope in ("all", "attention"):
+                    if names == list(targets(model, scope)):
+                        break
+                else:
+                    raise ValueError("Qwen3.5 projection order differs from the current model")
+                slider = Slider(model, leaf_api, scope=scope)
             stack.callback(slider.close)
             slider.load_state_dict(state, strict=True)
             sources.append((slider, weight))
-        yield TeacherRack(sources)
+        yield TeacherRack(sources, leaf_api.identity)
 
 
 class NativeTeacher:
@@ -141,13 +159,12 @@ class NativeTeacher:
 def open_inference(artifact, *, options, operation="render"):
     from delta_cli.local import read_workspace
     from .training import load_host
-    from .upstream import load
 
     if operation != "render" or set(options) - {"workspace", "device", "upstream"}:
         raise ValueError("Expected the Qwen3.5 workspace and a native render")
     root, _, configuration, _ = read_workspace(options["workspace"])
     runner, identity = load_host(root, options.get("device", "cuda"))
-    with apply(runner.model, artifact, load(options.get("upstream")), identity) as rack:
+    with apply(runner.model, artifact, None, identity, upstream=options.get("upstream")) as rack:
         yield NativeTeacher(runner, rack, configuration["generation"])
 
 

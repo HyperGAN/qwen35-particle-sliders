@@ -1,6 +1,6 @@
 # Particle sliders for Qwen3.5
 
-**Calculated memory:** BF16 particle training: **12 GiB GPU / 12 GiB host** at batch 4/384 tokens; bounded 2048-total sampling: **8 GiB GPU**. Current training uses raw weights. [Full memory ledger and limits](MEMORY.md). These are planning estimates, not measured peaks.
+**Historical rank-8 memory estimate:** BF16 particle training: **12 GiB GPU / 12 GiB host** at batch 4/384 tokens; bounded 2048-total sampling: **8 GiB GPU**. Current training uses raw weights. [Full memory ledger and limits](MEMORY.md). These are planning estimates, not measured peaks.
 
 This project trains a **particle slider**: a learned adjustment to Qwen3.5-0.8B
 whose strength can be turned up or down. The aim is to improve the model's
@@ -11,10 +11,11 @@ achieved that yet. Nothing has been submitted to Delta League, and the research
 PR is closed.** The last training run has finished; no training job is currently
 running from this project session.
 
-Fresh training uses **stock Unified v17 from ParticleGAN 0.16.0** through the shared
-[particle-sliders core](https://github.com/HyperGAN/particle-sliders). The
-results below belong to the earlier v0.1.0 experiment; the dependency update does
-not establish a new model result.
+Fresh `train-particle` and `search` runs use **anima-2b-v2** with stock unified_v17 on ParticleGAN 0.16.2. Cycle28 branches (rank 16, width 96, alpha 8) share a 256×4 cloud. They attach to Q/K/V/O in full attention and the packed QKV and output projections in linear attention. The critic scores each input's native final-token hidden response against its worked-solution target and neutral, with three spectrally normalized linear layers, sigma 0.15 and response scale 1. The final-token response supplies one position per input.
+
+We verified two updates, RAW/FULL replay and rank-16 student export on a CPU random-weight Transformers Qwen3.5 model with both attention block types. The math results below belong to earlier experiments. Pretrained math gains and memory for this profile remain unmeasured.
+
+For the previous recipe, set `"profile": "qwen35-routed-v1"` in its original core/ParticleGAN 0.16.0 environment. Unversioned FULL and RAW select that historical path. To recreate its environment, install [the previous product revision](https://github.com/HyperGAN/qwen35-particle-sliders/tree/19f170a7ca788cf2885b31f8425a86c8477ee3fa) in a separate environment.
 
 See the [current goal and metric guide](docs/goal-and-metrics.md) for the remaining
 work, which numbers are lower-is-better, and how to compare a promising slider

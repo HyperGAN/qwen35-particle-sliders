@@ -9,7 +9,8 @@ description = "Qwen3.5 particle teachers, distilled weight edits, and Delta Leag
 requires-python = ">=3.12"
 dependencies = [
   "deltaleague[local] @ git+https://github.com/ilblackdragon/deltaleague.git@d5fb6169fe6384c20077811c4860fb59874bd5b8",
-  "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@317e0c1c1a234db5d440ab3fad97f50b62e0a04b#subdirectory=packages/particle-sliders-core",
+  "particlegan==0.16.2",
+  "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@8b5bdc5fa12877ebf9cf4a87b2dbb8f7c60c4c03#subdirectory=packages/particle-sliders-core",
 ]
 
 [project.optional-dependencies]
