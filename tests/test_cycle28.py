@@ -2,15 +2,17 @@
 import json
 from types import SimpleNamespace
 
+import pytest
 import torch
 from torch import nn
 from safetensors import safe_open
+from safetensors.torch import save_file
 from transformers import Qwen3_5TextConfig, Qwen3_5TextModel
 
 from qwen35_sliders import training
-from qwen35_sliders.candidate import applied_teacher
+from qwen35_sliders.candidate import _PREVIOUS_PAIRED_ENGINE, applied_teacher
 from qwen35_sliders.host import hidden
-from qwen35_sliders.cycle28 import PROFILE, WinnerSlider
+from qwen35_sliders.cycle28 import PROFILE, WinnerSlider, runtime
 
 
 def native_model():
@@ -24,6 +26,39 @@ def native_model():
     model.model = nn.Module()
     model.model.language_model = Qwen3_5TextModel(config).eval().requires_grad_(False)
     return model
+
+
+def test_paired_raw_loads_with_original_engine_receipt(tmp_path):
+    model = native_model()
+    ids = [4, 5, 1]
+    with torch.no_grad():
+        baseline = hidden(model, ids)
+        slider = WinnerSlider(model)
+        try:
+            for branch in slider.branches:
+                branch.up.weight.fill_(0.05)
+            with slider.scaled(1.0):
+                expected = hidden(model, ids)
+            weights = slider.state_dict()
+            names = slider.names
+        finally:
+            slider.close()
+        assert not torch.equal(expected, baseline)
+
+        current = runtime(PROFILE).identity
+        assert current["particlegan_version"] == "0.17.0"
+        raw = tmp_path / "slider.safetensors"
+        metadata = dict(profile=PROFILE, weights_kind="raw", targets=json.dumps(names))
+        for engine in (current, _PREVIOUS_PAIRED_ENGINE):
+            save_file(weights, raw, metadata=dict(metadata, engine=json.dumps(engine)))
+            with applied_teacher(model, raw, 1.0) as recorded:
+                assert recorded == engine
+                torch.testing.assert_close(hidden(model, ids), expected, rtol=0, atol=0)
+            torch.testing.assert_close(hidden(model, ids), baseline, rtol=0, atol=0)
+        foreign = dict(current, particlegan_sources_sha256="foreign")
+        save_file(weights, raw, metadata=dict(metadata, engine=json.dumps(foreign)))
+        with pytest.raises(ValueError, match="different engine cohort"), applied_teacher(model, raw, 1.0):
+            pytest.fail("Unrecognized RAW provenance was admitted")
 
 
 def test_default_native_train_full_and_raw_reload(tmp_path, monkeypatch):
@@ -43,7 +78,7 @@ def test_default_native_train_full_and_raw_reload(tmp_path, monkeypatch):
     output = tmp_path / "run"
     full = torch.load(output / "continuation.pt", weights_only=True)
     recipe = full["contract"]["formulation"]
-    assert (recipe["pg_version"], recipe["sigma"], recipe["response_scale"]) == ("0.16.2", .15, 1.)
+    assert (recipe["pg_version"], recipe["sigma"], recipe["response_scale"]) == ("0.17.0", .15, 1.)
     assert full["contract"]["geometry"]["spectral_norm"]
     assert len(full["contract"]["names"]) == 6
     assert all(gate not in " ".join(full["contract"]["names"]) for gate in ("in_proj_z", "in_proj_a", "mlp"))

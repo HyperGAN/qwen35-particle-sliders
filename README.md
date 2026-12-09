@@ -11,9 +11,11 @@ achieved that yet. Nothing has been submitted to Delta League, and the research
 PR is closed.** The last training run has finished; no training job is currently
 running from this project session.
 
-Fresh `train-particle` and `search` runs use **anima-2b-v2** with stock unified_v17 on ParticleGAN 0.16.2. Cycle28 branches (rank 16, width 96, alpha 8) share a 256×4 cloud. They attach to Q/K/V/O in full attention and the packed QKV and output projections in linear attention. The critic scores each input's native final-token hidden response against its worked-solution target and neutral, with three spectrally normalized linear layers, sigma 0.15 and response scale 1. The final-token response supplies one position per input.
+Fresh `train-particle` and `search` runs use **anima-2b-v2** with stock unified_v17 on ParticleGAN 0.17.0. Cycle28 branches (rank 16, width 96, alpha 8) share a 256×4 cloud. They attach to Q/K/V/O in full attention and the packed QKV and output projections in linear attention. The critic scores each input's native final-token hidden response against its worked-solution target and neutral, with three spectrally normalized linear layers, sigma 0.15 and response scale 1. The final-token response supplies one position per input.
 
 We verified two updates, RAW/FULL replay and rank-16 student export on a CPU random-weight Transformers Qwen3.5 model with both attention block types. The math results below belong to earlier experiments. Pretrained math gains and memory for this profile remain unmeasured.
+
+Paired RAW exports from the reviewed ParticleGAN 0.16.2 runtime also replay in the current environment. Resume a 0.16.2 FULL checkpoint with [its original product revision](https://github.com/HyperGAN/qwen35-particle-sliders/tree/76797bd).
 
 For the previous recipe, set `"profile": "qwen35-routed-v1"` in its original core/ParticleGAN 0.16.0 environment. Unversioned FULL and RAW select that historical path. To recreate its environment, install [the previous product revision](https://github.com/HyperGAN/qwen35-particle-sliders/tree/19f170a7ca788cf2885b31f8425a86c8477ee3fa) in a separate environment.
 
