@@ -23,8 +23,8 @@ def runtime(profile, source=None):
     from particle_sliders.anima_v2_game import AnimaV2Game
     from particle_sliders.engine import _released_sources
     from .data import digest
-    if version("particlegan") != "0.16.2":
-        raise RuntimeError("anima-2b-v2 requires ParticleGAN 0.16.2")
+    if version("particlegan") != winner.PG_VERSION:
+        raise RuntimeError(f"anima-2b-v2 requires ParticleGAN {winner.PG_VERSION}")
     root = Path(winner.__file__).resolve().parent
     if source and root != Path(source).resolve() / "packages/particle-sliders-core/src/particle_sliders":
         raise ValueError("Configured upstream differs from the imported core")
