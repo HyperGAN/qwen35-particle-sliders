@@ -9,7 +9,7 @@ from safetensors.torch import load_file
 
 from .data import digest
 from .host import Slider, targets
-from .cycle28 import PROFILE, LEGACY, WinnerSlider, runtime
+from .cycle28 import LEGACY, PAIRED, PROFILE, WinnerSlider, runtime
 
 MODEL = "qwen-3.5"
 
@@ -48,28 +48,38 @@ def _packet(path):
             identity, names = values["identity"], values["names"]
         state = load_file(str(path))
     profile = meta.get("profile", LEGACY)
-    if profile not in (LEGACY, PROFILE):
+    if profile not in (LEGACY, *PAIRED):
         raise ValueError("Unknown Qwen3.5 adapter profile")
-    modern = profile == PROFILE
-    rank, width, count = (16, 96, 256) if modern else (8, 48, 128)
+    modern = profile in PAIRED
+    shared = profile == PROFILE  # joint2: per-branch routers, one shared width-384 net
+    rank, width, count = (16, 384 if shared else 96, 256) if modern else (8, 48, 128)
     routing = "routed" if modern else "bridge"
     if (not isinstance(names, list) or not names or len(names) != len(set(names))
             or not all(isinstance(n, str) and LANGUAGE.fullmatch(n) for n in names)
             or tuple(state["particles"].shape) != (count, 4)):
         raise ValueError("Invalid Qwen3.5 target order or particle bank")
     expected = {"particles"}
+
+    def routed_mlp(prefix, widths):
+        for layer, (a, b) in enumerate(zip(widths, widths[1:])):
+            k = f"{prefix}.{2 * layer}"
+            if tuple(state[k + ".weight"].shape) != (b, a) or tuple(state[k + ".bias"].shape) != (b,):
+                raise ValueError("Invalid Qwen3.5 routed MLP")
+            expected.update((k + ".weight", k + ".bias"))
+
+    if shared:
+        routed_mlp("net.net", [rank + 4, width, width, width, rank])
     for i in range(len(names)):
         p = f"branches.{i}."
         down, up = state[p + "down.weight"], state[p + "up.weight"]
         if down.ndim != 2 or up.ndim != 2 or down.shape[0] != rank or up.shape[1] != rank:
             raise ValueError("Invalid Qwen3.5 projections")
         expected.update((p + "down.weight", p + "up.weight"))
+        if shared:
+            routed_mlp(p + "router", [rank, 16, 16, 16, 4])
+            continue
         for part, widths in [("router", [rank, 16, 16, 16, 4]), ("net", [rank + 4, width, width, width, rank])]:
-            for layer, (a, b) in enumerate(zip(widths, widths[1:])):
-                k = f"{p}{routing}.{part}.{2 * layer}"
-                if tuple(state[k + ".weight"].shape) != (b, a) or tuple(state[k + ".bias"].shape) != (b,):
-                    raise ValueError("Invalid Qwen3.5 routed MLP")
-                expected.update((k + ".weight", k + ".bias"))
+            routed_mlp(f"{p}{routing}.{part}", widths)
     if set(state) != expected or not all(v.is_floating_point() and v.isfinite().all() for v in state.values()):
         raise ValueError("Invalid tensor set or nonfinite Qwen3.5 teacher")
     return state, _base(identity), names, profile
@@ -80,7 +90,7 @@ def _identity(path, model):
         raise ValueError("Expected the Qwen3.5 model")
     state, base, names, profile = _packet(path)
     signature = {"base": base, "targets": names, "schema": {k: list(v.shape) for k, v in state.items()}}
-    if profile == PROFILE:
+    if profile in PAIRED:
         signature["profile"] = profile
     return signature
 
@@ -124,8 +134,8 @@ def apply(model, path, api, identity, *, upstream=None):
             leaf_api = api or runtime(profile, upstream)
             if identity is None or base != _base(identity):
                 raise ValueError("The Qwen3.5 parent differs from the trained teacher")
-            if profile == PROFILE:
-                slider = WinnerSlider(model)
+            if profile in PAIRED:
+                slider = WinnerSlider(model, profile=profile)
                 if names != slider.names:
                     slider.close()
                     raise ValueError("Qwen3.5 cycle28 projection order differs from the current model")
