@@ -1,7 +1,8 @@
 """Bind Qwen3.5's native attention projections and last-token response to the paired profiles.
 
 Fresh runs train the joint2 leaderboard winner (``particle-joint2-r16-v1``);
-archived ``anima-2b-v2`` (cycle28) RAWs and FULLs still load and resume.
+archived ``anima-2b-v2`` (cycle28) RAWs still load; their FULLs resume with the
+product revision that wrote them.
 """
 from pathlib import Path
 from importlib.metadata import version
@@ -110,14 +111,11 @@ class WinnerSlider(Slider):
 
 
 def make_game(model, slider, training, config, api):
+    from particle_sliders.paired_profiles import paired_conditions, paired_profile
     winner = core(slider.profile)[0]
     rows = [HiddenRow(dict(ids=r["ids"]), r["target"], r["neutral"]) for r in training]
     target = torch.cat([r.target for r in rows])
-    neutral = torch.cat([r.neutral for r in rows])
-    if slider.profile == PROFILE:
-        critic = winner.JointComparatorCritic(target.shape[1]).to(target)
-    else:
-        critic = winner.PairedFormCritic(target.shape[1]).to(target)
+    critic = paired_profile(slider.profile).critic(target.shape[1]).to(target)
     seed = config.get("seed", 7)
     initialization = None
     if not config.get("resume"):
@@ -126,9 +124,8 @@ def make_game(model, slider, training, config, api):
     rates = {to: config[key] for key, to in (("lr", "lr"), ("d_lr_mult", "d_lr_mult"),
              ("particle_lr_mult", "prior_lr_mult")) if key in config}
     game = api.ConditionalParticleGAN(HiddenBackend(model, slider), rows, critic,
-        conditions=winner.pair_condition(target, neutral), particles=slider.particles,
+        conditions=paired_conditions(rows), particles=slider.particles,
         response_domain="continuous_vector", penalty_input_domain="continuous",
-        response_scale=winner.RESPONSE_SCALE, sigma=winner.SIGMA, preset=winner.PRESET,
         batch_size=config.get("batch", 4), seed=seed, total_steps=config["steps"],
         recipe_overrides=rates)
     game.fresh_initialization = initialization
