@@ -35,8 +35,10 @@ def train_particle(config, *, runner=None, guard=None, finished_probe=None):
         from .pg0160.training import train_particle as original
         legacy = {k: v for k, v in config.items() if k != "profile"}
         return original(legacy, runner=runner, guard=guard, finished_probe=finished_probe)
+    if profile not in cycle28.PAIRED:
+        raise ValueError(f"Unknown Qwen3.5 particle training profile {profile!r}")
     if config.get("scope", "qkvo") != "qkvo":
-        raise ValueError("anima-2b-v2 requires Q/K/V/O scope")
+        raise ValueError(f"{profile} requires Q/K/V/O scope")
     from particle_sliders.candidate_failure import CandidateGuard, FileRecord, GuardUnmeasured
     from particle_sliders.weight_policy import require_no_weight_ema
     require_no_weight_ema(config.get("ema_decay"))
@@ -66,7 +68,7 @@ def train_particle(config, *, runner=None, guard=None, finished_probe=None):
     model = runner.model
     splits = {key: token_rows(runner.tokenizer, data[key], max_tokens=config.get("max_tokens", 384))
               for key in ("train", "dev", "calibration")}
-    slider = cycle28.WinnerSlider(model)
+    slider = cycle28.WinnerSlider(model, profile=profile)
     start = time.monotonic()
     try:
         training = prepare(model, slider, splits["train"])
@@ -77,8 +79,7 @@ def train_particle(config, *, runner=None, guard=None, finished_probe=None):
                         implementation=implementation_identity(),
                         development_sha256=prepared_identity(development),
                         names=slider.names, rows={k:len(v) for k,v in splits.items()})
-        from particle_sliders.anima_v2 import geometry
-        contract["geometry"] = geometry()
+        contract["geometry"] = cycle28.core(profile)[0].geometry()
         contract["initialization"] = game.fresh_initialization
         completed = 0
         if config.get("resume"):

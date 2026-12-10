@@ -6,13 +6,13 @@ from safetensors import safe_open
 from safetensors.torch import load_file
 
 from .host import Slider
-from .cycle28 import LEGACY, PROFILE, WinnerSlider, runtime
+from .cycle28 import CYCLE28, LEGACY, PAIRED, WinnerSlider, runtime
 
 
 # The paired RAW writer pinned core 8b5bdc5f and the ParticleGAN 0.16.2 wheel.
 # Its tensor geometry is unchanged and the exact original receipt remains valid.
 _PREVIOUS_PAIRED_ENGINE = {
-    "profile": PROFILE,
+    "profile": CYCLE28,
     "core_version": "0.16.0",
     "core_sources": {
         "anima_v2.py": "250c0476d66b81bb43192e2487105c5d2f64f10f67b8e3c8d73bc7d043d5fa7e",
@@ -24,6 +24,24 @@ _PREVIOUS_PAIRED_ENGINE = {
     "particlegan_version": "0.16.2",
     "particlegan_sources_sha256": "39a1e7832f3d10abc76fab39801fdc19465b734c084875721a6256b7f4ef6a81",
 }
+
+# The cycle28 RAW writer at core 123a1c9f (reports 0.16.0) with the ParticleGAN 0.17.0
+# wheel, before the joint2 port. Core 81cd83fc changed only reference.py among these
+# sources; the cycle28 tensor geometry is unchanged.
+_PRE_JOINT2_PAIRED_ENGINE = {
+    "profile": CYCLE28,
+    "core_version": "0.16.0",
+    "core_sources": {
+        "anima_v2.py": "c3bc8b34fbde0dfdb72606acc14ac9eba3101d6d20d258c3c1ad67e81dc00f31",
+        "anima_v2_game.py": "deba39239544c1d27697e7af0e5eec2b92aa24d5b507d38a6042cdf03ffa89c5",
+        "engine.py": "83d92c417028d0eeaf9a5e4d648861429c97e174cdae1208da03ab054d91eac3",
+        "initialization.py": "a6a4d793cfa7433c95830351740e3a0b2e1bf3d1eae2bc927a39b0a7d859f5c5",
+        "reference.py": "2a091603c531c9a13066aad7ca9754f5412e68babb112d35c0686fa4b06780a5",
+    },
+    "particlegan_version": "0.17.0",
+    "particlegan_sources_sha256": "c914f1e84e32fbd235fba3ef2ce961d810d13a4d598b2a524ade15e2707ae8dd",
+}
+_ARCHIVED_PAIRED_ENGINES = (_PREVIOUS_PAIRED_ENGINE, _PRE_JOINT2_PAIRED_ENGINE)
 
 
 @contextmanager
@@ -48,12 +66,13 @@ def applied_teacher(model, path, strength, upstream=None, *, expose_slider=False
             raise ValueError("Teacher requires explicit raw-weight provenance")
     profile = meta.get("profile", LEGACY)
     api = runtime(profile, upstream)
-    slider = WinnerSlider(model) if profile == PROFILE else Slider(model, api)
+    slider = WinnerSlider(model, profile=profile) if profile in PAIRED else Slider(model, api)
     try:
         engine = api.identity
-        if profile == PROFILE:
+        if profile in PAIRED:
             engine = json.loads(meta["engine"])
-            if engine not in (api.identity, _PREVIOUS_PAIRED_ENGINE):
+            admitted = (api.identity,) + (_ARCHIVED_PAIRED_ENGINES if profile == CYCLE28 else ())
+            if engine not in admitted:
                 raise ValueError("Qwen3.5 RAW was exported from a different engine cohort")
         if "targets" in meta:
             if json.loads(meta["targets"]) != slider.names:

@@ -9,7 +9,7 @@ import sys
 from .data import digest, write_json
 from .math_evaluation import evaluate_math
 from .training import implementation_identity, train_particle
-from .cycle28 import LEGACY, PROFILE, runtime
+from .cycle28 import LEGACY, PAIRED, PROFILE, runtime
 
 
 def _saved_config(config):
@@ -109,7 +109,7 @@ def search(spec, *, guard_for=None, finished_probe=None):
     upstream = runtime(profile, spec['base'].get('upstream')).identity
     records, reference = [], None
     base = dict(spec['base'])
-    if profile == PROFILE:
+    if profile in PAIRED:
         base['profile'] = profile
     from particle_sliders.weight_policy import require_no_weight_ema
     require_no_weight_ema(base.get('ema_decay'))

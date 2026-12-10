@@ -1,6 +1,6 @@
-# Training with Anima V2 on ParticleGAN 0.16.2
+# Training with joint2 on ParticleGAN 0.17.0
 
-Run these commands from the repository root. New particle runs use the shared `AnimaV2Game` and the released `particlegan==0.16.2`. Use a fresh output directory for each run. An unversioned FULL resumes through the original historical trainer in its pinned environment.
+Run these commands from the repository root. New particle runs use the `particle-joint2-r16-v1` profile, the current leaderboard winner, with the shared `Joint2Game` and the released `particlegan==0.17.0`. Use a fresh output directory for each run. An unversioned FULL resumes through the original historical trainer in its pinned environment. Archived `anima-2b-v2` (cycle28) RAW exports still replay; resume a cycle28 FULL with the product revision that wrote it, since FULL checkpoints bind the product's source hashes.
 
 ## Install and prepare
 
@@ -33,9 +33,9 @@ the declared 256-update final. Tied or unmeasured trials produce a summary
 without starting a final. Hidden-response errors remain diagnostics. Actual
 native output health and confirmation require separate qualification.
 
-The shared game supplies the stock unified_v17 adversarial loss, critic penalty, particle prior and optimizers. Cycle28 branches have rank 16 and branch width 96, share a 256×4 cloud and target native full-attention Q/K/V/O or linear-attention packed QKV and output projections. Frozen base weights use unquantized BF16 during native training. Trainable branches use FP32 and export RAW.
+The shared game supplies the stock unified_v17 adversarial loss, critic penalty, particle prior and optimizers. Shared-net branches have rank 16 and alpha 8, each with its own router into one shared 256×4 cloud and one shared width-384 mixing net, and target native full-attention Q/K/V/O or linear-attention packed QKV and output projections. Frozen base weights use unquantized BF16 during native training. Trainable branches use FP32 and export RAW.
 
-Qwen supplies the final-token hidden response for each question with and without worked-solution context. One native position retains the full hidden width. The paired-form critic compares each candidate/neutral pair to the corresponding target/neutral pair using a shared width-128 encoder with spectral normalization on every linear layer. Sigma is 0.15 and response scale is 1.
+Qwen supplies the final-token hidden response for each question with and without worked-solution context. One native position retains the full hidden width. The joint2 critic reads each [candidate, target, neutral] triplet in one width-128 encoder with spectral normalization on every linear layer and scores `0.5 * (J(c, t, n) - J(t, c, n))`, so the target itself scores exactly zero. Sigma is 0.15 and response scale is 1.
 
 Each run writes its resolved upstream recipe, exact source identities, data/model
 identity, metrics, particle teacher, distilled adapter, projection weight deltas
@@ -59,11 +59,11 @@ student; it does not prove that the student equals the teacher.
 
 ```sh
 qwen35-slider build --workspace experiment \
-  --deltas runs/particle-search-anima-2b-v2/final/deltas.safetensors \
+  --deltas runs/particle-search-joint2-r16-v1/final/deltas.safetensors \
   --strength 1 --output runs/particle-engine-patch
 delta validate runs/particle-engine-patch
 qwen35-slider verify-candidate --workspace experiment \
-  --deltas runs/particle-search-anima-2b-v2/final/deltas.safetensors \
+  --deltas runs/particle-search-joint2-r16-v1/final/deltas.safetensors \
   --patch runs/particle-engine-patch
 ```
 
@@ -72,7 +72,7 @@ qwen35-slider verify-candidate --workspace experiment \
 ```sh
 qwen35-slider evaluate-likelihood --workspace experiment --output runs/eval/base.json
 qwen35-slider evaluate-likelihood --workspace experiment \
-  --deltas runs/particle-search-anima-2b-v2/final/deltas.safetensors --output runs/eval/particle.json
+  --deltas runs/particle-search-joint2-r16-v1/final/deltas.safetensors --output runs/eval/particle.json
 delta compare runs/eval/base.json runs/eval/particle.json --output runs/eval/comparison.json
 ```
 

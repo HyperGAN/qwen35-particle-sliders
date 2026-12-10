@@ -1,6 +1,8 @@
 Fresh training uses HyperGAN/particle-sliders core at commit
-8b5bdc5fa12877ebf9cf4a87b2dbb8f7c60c4c03 and the released
-HyperGAN/ParticleGAN 0.16.2 (MIT). See pyproject.toml for the dependency pins.
+81cd83fc80f8518b1f8a2ea3ee9d93ac8005af28 and the released
+HyperGAN/ParticleGAN 0.17.0 (MIT). See pyproject.toml for the dependency pins.
+The preceding anima-2b-v2 cohort used core 8b5bdc5fa12877ebf9cf4a87b2dbb8f7c60c4c03
+with ParticleGAN 0.16.2.
 The preceding routed training cohort used ParticleGAN 0.16.0 at
 0ee34a042146c8cfda9e0200783870b6b33eee83.
 GAN mathematics is imported from ParticleGAN; the routed architecture and ridge
