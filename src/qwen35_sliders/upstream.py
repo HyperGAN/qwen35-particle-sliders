@@ -5,9 +5,10 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
-REVISION = "317e0c1c1a234db5d440ab3fad97f50b62e0a04b"
+REVISION = "0f72a7fdb1364dacead7807a03224cee807d760d"
 # The archived qwen35-routed-v1 cohort was stamped with the gmix raw overlay that
-# winning_formulation() returned at REVISION. Later cores return the joint stamps.
+# winning_formulation() returned at core 317e0c1c. Later cores return the joint stamps
+# and keep the gmix one behind gmix_formulation().
 ARCHIVED_STAMP = "particle-gmix-1600-v2-raw"
 
 
@@ -17,8 +18,8 @@ def load(path=None):
     from particle_sliders import fit_routed_down
     from particle_sliders.engine import ConditionalParticleGAN, PG_VERSION, _released_sources
     from particle_sliders.readout_critic import ConditionalReadoutCritic
-    if version("particle-sliders-core") != "0.16.0" or PG_VERSION != "0.16.0":
-        raise RuntimeError("Install the pinned particle-sliders-core 0.16.0 / ParticleGAN 0.16.0 dependencies")
+    if version("particle-sliders-core") != "0.17.0" or PG_VERSION != "0.17.0":
+        raise RuntimeError("Install the pinned particle-sliders-core 0.17.0 / ParticleGAN 0.17.0 dependencies")
     if path is not None:
         expected = Path(path).resolve() / "packages/particle-sliders-core/src/particle_sliders"
         if Path(particle_sliders.__file__).resolve().parent != expected:
@@ -41,5 +42,5 @@ def load(path=None):
         raise RuntimeError(f"qwen35-routed-v1 requires the archived {ARCHIVED_STAMP} stamp")
     return SimpleNamespace(stamp=stamp, fit_routed_down=fit_routed_down,
         ConditionalParticleGAN=ConditionalParticleGAN, ConditionalReadoutCritic=ConditionalReadoutCritic,
-        identity=dict(core_version="0.16.0", core_revision=REVISION,
+        identity=dict(core_version="0.17.0", core_revision=REVISION,
                       particlegan_version=PG_VERSION, particlegan_sources_sha256=sources))
