@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
   "deltaleague[local] @ git+https://github.com/ilblackdragon/deltaleague.git@d5fb6169fe6384c20077811c4860fb59874bd5b8",
   "particlegan==0.17.0",
-  "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@0f72a7fdb1364dacead7807a03224cee807d760d#subdirectory=packages/particle-sliders-core",
+  "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@d19d573645001a4bdffebe933d79911319965d21#subdirectory=packages/particle-sliders-core",
 ]
 
 [project.optional-dependencies]

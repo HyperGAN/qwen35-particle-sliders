@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
-REVISION = "0f72a7fdb1364dacead7807a03224cee807d760d"
+REVISION = "d19d573645001a4bdffebe933d79911319965d21"
 # The archived qwen35-routed-v1 cohort was stamped with the gmix raw overlay that
 # winning_formulation() returned at core 317e0c1c. Later cores return the joint stamps
 # and keep the gmix one behind gmix_formulation().
