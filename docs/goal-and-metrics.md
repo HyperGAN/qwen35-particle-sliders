@@ -1,7 +1,7 @@
 # Goal: a particle slider that beats the original Qwen model
 
-Train and tune a particle slider for Qwen3.5-0.8B using the stock Unified v17 recipe in
-ParticleGAN 0.17.0 through `particle-sliders-core` 0.17.0 (the `particle-joint2-r16-v1` profile;
+Train and tune a particle slider for Qwen3.5-0.8B using the stock Unified v20 recipe in
+ParticleGAN 0.18.0 through `particle-sliders-core` 0.18.0 (the `particle-joint2-r16-v1` profile;
 the progress notes below predate it). Keep the original model weights frozen. Find a
 promising slider, compare it with the slider OFF on real questions, and produce
 a verified weight patch only if the particle-derived model demonstrates a clear,

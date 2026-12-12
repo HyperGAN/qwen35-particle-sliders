@@ -38,6 +38,6 @@ def make_game(model, slider, training, config, api):
     game = api.ConditionalParticleGAN(HiddenBackend(model, slider), rows, critic,
         conditions=conditions, particles=slider.particles,
         response_domain="continuous_vector", penalty_input_domain="continuous",
-        response_scale=scale, preset="unified_v17", batch_size=config.get("batch", 4),
+        response_scale=scale, preset="unified_v20", batch_size=config.get("batch", 4),
         seed=config.get("seed", 7), total_steps=config["steps"], recipe_overrides=overrides)
     return game

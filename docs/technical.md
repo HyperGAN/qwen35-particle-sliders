@@ -1,6 +1,6 @@
-# Training with joint2 on ParticleGAN 0.17.0
+# Training with joint2 on ParticleGAN 0.18.0
 
-Run these commands from the repository root. New particle runs use the `particle-joint2-r16-v1` profile, the current leaderboard winner, with the shared `Joint2Game` and the released `particlegan==0.17.0`. Use a fresh output directory for each run. An unversioned FULL resumes through the original historical trainer in its pinned environment. Archived `anima-2b-v2` (cycle28) RAW exports still replay; resume a cycle28 FULL with the product revision that wrote it, since FULL checkpoints bind the product's source hashes.
+Run these commands from the repository root. New particle runs use the `particle-joint2-r16-v1` profile, the current leaderboard winner, with the shared `Joint2Game` and the released `particlegan==0.18.0`. Use a fresh output directory for each run. An unversioned FULL resumes through the original historical trainer in its pinned environment. Archived `anima-2b-v2` (cycle28) RAW exports still replay; resume a cycle28 FULL with the product revision that wrote it, since FULL checkpoints bind the product's source hashes.
 
 ## Install and prepare
 
@@ -33,7 +33,7 @@ the declared 256-update final. Tied or unmeasured trials produce a summary
 without starting a final. Hidden-response errors remain diagnostics. Actual
 native output health and confirmation require separate qualification.
 
-The shared game supplies the stock unified_v17 adversarial loss, critic penalty, particle prior and optimizers. Shared-net branches have rank 16 and alpha 8, each with its own router into one shared 256×4 cloud and one shared width-384 mixing net, and target native full-attention Q/K/V/O or linear-attention packed QKV and output projections. Frozen base weights use unquantized BF16 during native training. Trainable branches use FP32 and export RAW.
+The shared game supplies the stock unified_v20 adversarial loss, critic penalty, particle prior and optimizers. Shared-net branches have rank 16 and alpha 8, each with its own router into one shared 256×4 cloud and one shared width-384 mixing net, and target native full-attention Q/K/V/O or linear-attention packed QKV and output projections. Frozen base weights use unquantized BF16 during native training. Trainable branches use FP32 and export RAW.
 
 Qwen supplies the final-token hidden response for each question with and without worked-solution context. One native position retains the full hidden width. The joint2 critic reads each [candidate, target, neutral] triplet in one width-128 encoder with spectral normalization on every linear layer and scores `0.5 * (J(c, t, n) - J(t, c, n))`, so the target itself scores exactly zero. Sigma is 0.15 and response scale is 1.
 

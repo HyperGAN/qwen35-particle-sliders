@@ -25,11 +25,11 @@ def core(profile):
     if profile == PROFILE:
         from particle_sliders import joint2 as winner
         from particle_sliders.joint2_game import Joint2Game as game
-        return winner, game, ("joint2.py", "joint2_game.py", "initialization.py", "reference.py", "engine.py")
+        return winner, game, ("joint2.py", "joint2_game.py", "initialization.py", "reference.py", "engine.py", "_release.py")
     if profile == CYCLE28:
         from particle_sliders import anima_v2 as winner
         from particle_sliders.anima_v2_game import AnimaV2Game as game
-        return winner, game, ("anima_v2.py", "anima_v2_game.py", "initialization.py", "reference.py", "engine.py")
+        return winner, game, ("anima_v2.py", "anima_v2_game.py", "initialization.py", "reference.py", "engine.py", "_release.py")
     raise ValueError(f"Unknown Qwen3.5 particle training profile {profile!r}")
 
 
