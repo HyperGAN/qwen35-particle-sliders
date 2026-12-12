@@ -10,7 +10,7 @@ from safetensors.torch import save_file
 from transformers import Qwen3_5TextConfig, Qwen3_5TextModel
 
 from qwen35_sliders import training
-from qwen35_sliders.candidate import _ARCHIVED_PAIRED_ENGINES, applied_teacher
+from qwen35_sliders.candidate import archived_engines, applied_teacher
 from qwen35_sliders.host import hidden
 from qwen35_sliders.cycle28 import CYCLE28, PROFILE, WinnerSlider, runtime
 
@@ -47,11 +47,12 @@ def test_paired_raw_loads_with_original_engine_receipt(tmp_path, profile):
         assert not torch.equal(expected, baseline)
 
         current = runtime(profile).identity
-        assert current["particlegan_version"] == "0.17.0"
+        assert current["particlegan_version"] == "0.18.0"
         raw = tmp_path / "slider.safetensors"
         metadata = dict(profile=profile, weights_kind="raw", targets=json.dumps(names))
-        # Archived cycle28 receipts still replay; joint2 RAWs admit only the current engine.
-        archived = _ARCHIVED_PAIRED_ENGINES if profile == CYCLE28 else ()
+        archived = archived_engines(profile)
+        assert archived[0]["profile"] == profile
+        assert archived[0]["particlegan_version"] == "0.17.0"
         for engine in (current, *archived):
             save_file(weights, raw, metadata=dict(metadata, engine=json.dumps(engine)))
             with applied_teacher(model, raw, 1.0) as recorded:
@@ -81,7 +82,7 @@ def test_default_native_train_full_and_raw_reload(tmp_path, monkeypatch):
     output = tmp_path / "run"
     full = torch.load(output / "continuation.pt", weights_only=True)
     recipe = full["contract"]["formulation"]
-    assert (recipe["pg_version"], recipe["sigma"], recipe["response_scale"]) == ("0.17.0", .15, 1.)
+    assert (recipe["pg_version"], recipe["sigma"], recipe["response_scale"]) == ("0.18.0", .15, 1.)
     assert full["contract"]["geometry"]["spectral_norm"]
     assert PROFILE == full["contract"]["geometry"]["formulation"] == "particle-joint2-r16-v1"
     assert full["contract"]["geometry"]["critic"] == "joint2" and full["contract"]["geometry"]["shared_net"]

@@ -6,7 +6,7 @@ from safetensors import safe_open
 from safetensors.torch import load_file
 
 from .host import Slider
-from .cycle28 import CYCLE28, LEGACY, PAIRED, WinnerSlider, runtime
+from .cycle28 import CYCLE28, LEGACY, PAIRED, PROFILE, WinnerSlider, runtime
 
 
 # The paired RAW writer pinned core 8b5bdc5f and the ParticleGAN 0.16.2 wheel.
@@ -44,6 +44,33 @@ _PRE_JOINT2_PAIRED_ENGINE = {
 _ARCHIVED_PAIRED_ENGINES = (_PREVIOUS_PAIRED_ENGINE, _PRE_JOINT2_PAIRED_ENGINE)
 
 
+# Exact paired receipts from the final v17 product pin (core d19d5736).
+# Only the matching profile may replay these RAW weights.
+_V17_SOURCES = {
+    PROFILE: {
+        "joint2.py": "ee8de260250d4595eaccf8b5457f6022cefbea310c42eb20b63411a96ed5ef75",
+        "joint2_game.py": "5b064a07a9ea4622bd412b8b63fcc57979dfa7a4788886b1f2d8552451709cff",
+        "initialization.py": "a6a4d793cfa7433c95830351740e3a0b2e1bf3d1eae2bc927a39b0a7d859f5c5",
+        "reference.py": "76bc660d83b1083b65b6968587d7a63ecef1b552a623a70e45f7625346d6c027",
+        "engine.py": "83d92c417028d0eeaf9a5e4d648861429c97e174cdae1208da03ab054d91eac3"
+    },
+    CYCLE28: {
+        "anima_v2.py": "c3bc8b34fbde0dfdb72606acc14ac9eba3101d6d20d258c3c1ad67e81dc00f31",
+        "anima_v2_game.py": "deba39239544c1d27697e7af0e5eec2b92aa24d5b507d38a6042cdf03ffa89c5",
+        "initialization.py": "a6a4d793cfa7433c95830351740e3a0b2e1bf3d1eae2bc927a39b0a7d859f5c5",
+        "reference.py": "76bc660d83b1083b65b6968587d7a63ecef1b552a623a70e45f7625346d6c027",
+        "engine.py": "83d92c417028d0eeaf9a5e4d648861429c97e174cdae1208da03ab054d91eac3"
+    },
+}
+
+
+def archived_engines(profile):
+    previous = dict(profile=profile, core_version="0.17.0", core_sources=_V17_SOURCES[profile],
+                    particlegan_version="0.17.0",
+                    particlegan_sources_sha256="c914f1e84e32fbd235fba3ef2ce961d810d13a4d598b2a524ade15e2707ae8dd")
+    return (previous,) + (_ARCHIVED_PAIRED_ENGINES if profile == CYCLE28 else ())
+
+
 @contextmanager
 def applied_teacher(model, path, strength, upstream=None, *, expose_slider=False, model_identity=None):
     if path is None:
@@ -71,7 +98,7 @@ def applied_teacher(model, path, strength, upstream=None, *, expose_slider=False
         engine = api.identity
         if profile in PAIRED:
             engine = json.loads(meta["engine"])
-            admitted = (api.identity,) + (_ARCHIVED_PAIRED_ENGINES if profile == CYCLE28 else ())
+            admitted = (api.identity,) + archived_engines(profile)
             if engine not in admitted:
                 raise ValueError("Qwen3.5 RAW was exported from a different engine cohort")
         if "targets" in meta:
