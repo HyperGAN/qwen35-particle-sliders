@@ -1,6 +1,6 @@
-# Training with joint2 on ParticleGAN 0.18.0
+# Training with joint2 on ParticleGAN 0.18.1
 
-Run these commands from the repository root. New particle runs use the `particle-joint2-r16-v1` profile, the current leaderboard winner, with the shared `Joint2Game` and the released `particlegan==0.18.0`. Use a fresh output directory for each run. An unversioned FULL resumes through the original historical trainer in its pinned environment. Archived `anima-2b-v2` (cycle28) RAW exports still replay; resume a cycle28 FULL with the product revision that wrote it, since FULL checkpoints bind the product's source hashes.
+Run these commands from the repository root. New particle runs use the `particle-joint2-r16-v1` profile, the current leaderboard winner, with the shared `Joint2Game` and the released `particlegan==0.18.1`. Use a fresh output directory for each run. An unversioned FULL resumes through the original historical trainer in its pinned environment. Archived `anima-2b-v2` (cycle28) RAW exports still replay; resume a cycle28 FULL with the product revision that wrote it, since FULL checkpoints bind the product's source hashes.
 
 ## Install and prepare
 
