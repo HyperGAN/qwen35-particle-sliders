@@ -47,22 +47,23 @@ def test_paired_raw_loads_with_original_engine_receipt(tmp_path, profile):
         assert not torch.equal(expected, baseline)
 
         current = runtime(profile).identity
-        assert current["particlegan_version"] == "0.18.0"
+        assert current["particlegan_version"] == "0.18.1"
         raw = tmp_path / "slider.safetensors"
         metadata = dict(profile=profile, weights_kind="raw", targets=json.dumps(names))
         archived = archived_engines(profile)
         assert archived[0]["profile"] == profile
-        assert archived[0]["particlegan_version"] == "0.17.0"
+        assert [record["particlegan_version"] for record in archived[:2]] == ["0.18.0", "0.17.0"]
         for engine in (current, *archived):
             save_file(weights, raw, metadata=dict(metadata, engine=json.dumps(engine)))
             with applied_teacher(model, raw, 1.0) as recorded:
                 assert recorded == engine
                 torch.testing.assert_close(hidden(model, ids), expected, rtol=0, atol=0)
             torch.testing.assert_close(hidden(model, ids), baseline, rtol=0, atol=0)
-        foreign = dict(current, particlegan_sources_sha256="foreign")
-        save_file(weights, raw, metadata=dict(metadata, engine=json.dumps(foreign)))
-        with pytest.raises(ValueError, match="different engine cohort"), applied_teacher(model, raw, 1.0):
-            pytest.fail("Unrecognized RAW provenance was admitted")
+        for foreign in (dict(current, particlegan_sources_sha256="foreign"),
+                        dict(archived[0], core_sources=current["core_sources"])):
+            save_file(weights, raw, metadata=dict(metadata, engine=json.dumps(foreign)))
+            with pytest.raises(ValueError, match="different engine cohort"), applied_teacher(model, raw, 1.0):
+                pytest.fail("Unrecognized RAW provenance was admitted")
 
 
 def test_default_native_train_full_and_raw_reload(tmp_path, monkeypatch):
@@ -82,7 +83,7 @@ def test_default_native_train_full_and_raw_reload(tmp_path, monkeypatch):
     output = tmp_path / "run"
     full = torch.load(output / "continuation.pt", weights_only=True)
     recipe = full["contract"]["formulation"]
-    assert (recipe["pg_version"], recipe["sigma"], recipe["response_scale"]) == ("0.18.0", .15, 1.)
+    assert (recipe["pg_version"], recipe["sigma"], recipe["response_scale"]) == ("0.18.1", .15, 1.)
     assert full["contract"]["geometry"]["spectral_norm"]
     assert PROFILE == full["contract"]["geometry"]["formulation"] == "particle-joint2-r16-v1"
     assert full["contract"]["geometry"]["critic"] == "joint2" and full["contract"]["geometry"]["shared_net"]

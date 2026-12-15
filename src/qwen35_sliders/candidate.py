@@ -64,11 +64,35 @@ _V17_SOURCES = {
 }
 
 
+# Exact Unified v20 RAW receipts before the 0.18.1 performance patch (core 9700a8ef).
+_V180_SOURCES = {
+    PROFILE: {
+        "joint2.py": "dec278a1a330ec123e9f3695cc9a517d681cfb030f0b2acb4738cc7f0ece7dd7",
+        "joint2_game.py": "e92e6eb382c6b0a83b1703513e900781f0bb0cdc5be1d36e3a7831b4b20e4b19",
+        "initialization.py": "9d6e47ec05787c2a23f287698257a7e713c8484b3534b371e8837a21bd87dfd7",
+        "reference.py": "0c97a61475520cfe7ef52fd7380939b1f875e9e54cdaf774da1d2f914ff9e8e0",
+        "engine.py": "35f04aba98aca9bfa2a4fdf2f66b40f778d4b2223cb55b1db6681b58a9320458",
+        "_release.py": "db6f43d6417c734500ea4e91ea5e36d1abd3bc9f1767c02474542f214c68595d",
+    },
+    CYCLE28: {
+        "anima_v2.py": "f191d94f357b6487f086268df3b79d144e1edcfa90a924627f972a3e8c71f825",
+        "anima_v2_game.py": "a03dac1b293a1a5d79ddc90af73eae90de61d8a952838f243c84ea6c694f527e",
+        "initialization.py": "9d6e47ec05787c2a23f287698257a7e713c8484b3534b371e8837a21bd87dfd7",
+        "reference.py": "0c97a61475520cfe7ef52fd7380939b1f875e9e54cdaf774da1d2f914ff9e8e0",
+        "engine.py": "35f04aba98aca9bfa2a4fdf2f66b40f778d4b2223cb55b1db6681b58a9320458",
+        "_release.py": "db6f43d6417c734500ea4e91ea5e36d1abd3bc9f1767c02474542f214c68595d",
+    },
+}
+
+
 def archived_engines(profile):
+    v180 = dict(profile=profile, core_version="0.18.0", core_sources=_V180_SOURCES[profile],
+                particlegan_version="0.18.0",
+                particlegan_sources_sha256="2ff2bf68b151afe1c44821eee467d5e0050d9f89bb109563bae6ffa9aefb8ea4")
     previous = dict(profile=profile, core_version="0.17.0", core_sources=_V17_SOURCES[profile],
                     particlegan_version="0.17.0",
                     particlegan_sources_sha256="c914f1e84e32fbd235fba3ef2ce961d810d13a4d598b2a524ade15e2707ae8dd")
-    return (previous,) + (_ARCHIVED_PAIRED_ENGINES if profile == CYCLE28 else ())
+    return (v180, previous) + (_ARCHIVED_PAIRED_ENGINES if profile == CYCLE28 else ())
 
 
 @contextmanager
