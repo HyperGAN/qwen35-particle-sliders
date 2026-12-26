@@ -115,6 +115,11 @@ def applied_teacher(model, path, strength, upstream=None, *, expose_slider=False
         meta = artifact.metadata() or {}
         if meta.get("weights_kind") != "raw":
             raise ValueError("Teacher requires explicit raw-weight provenance")
+        if "export_policy" in meta:
+            from particle_sliders.export_receipt import EXPORT_V2, verify_receipt
+            if meta["export_policy"] != EXPORT_V2:
+                raise ValueError("Unknown Qwen3.5 teacher export policy")
+            verify_receipt(path)
     profile = meta.get("profile", LEGACY)
     api = runtime(profile, upstream)
     slider = WinnerSlider(model, profile=profile) if profile in PAIRED else Slider(model, api)

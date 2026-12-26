@@ -136,7 +136,7 @@ def test_training_export_and_interrupted_resume_match(api, tmp_path, monkeypatch
             model = TinyQwen()
         return SimpleNamespace(model=model, tokenizer=None), {'parent':'fixture-base'}
 
-    config = dict(data=str(data), device='cpu', seed=7, steps=3, batch=2,
+    config = dict(data=str(data), device='cpu', cpu_threads=1, seed=7, steps=3, batch=2,
                   checkpoint_every=1, calibration_rows=32, lr=1e-5)
     full = tmp_path / 'full'
     training_module.train_particle(dict(config, output=str(full)), runner=runner())
@@ -226,7 +226,7 @@ def test_failed_quarter_probe_blocks_next_update_and_resume(tmp_path, monkeypatc
     ])
     runner = (SimpleNamespace(model=TinyQwen(), tokenizer=None), {"parent": "synthetic"})
     output = tmp_path / "run"
-    options = dict(data=data.path, output=str(output), device="cpu", steps=4, batch=2, lr=1e-5)
+    options = dict(data=data.path, output=str(output), device="cpu", cpu_threads=1, steps=4, batch=2, lr=1e-5)
     calls = []
 
     def probe(runner, slider, checkpoint):
