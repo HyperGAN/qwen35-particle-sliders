@@ -6,7 +6,7 @@ from pathlib import Path
 import time
 
 import torch
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 
 from .data import digest, read_splits, token_rows, write_json
 from .host import distill, linear_deltas
@@ -21,6 +21,22 @@ def implementation_identity(profile=None):
     root = Path(__file__).parent
     return {name: digest(root / name) for name in
             ("training.py", "host.py", "particle.py", "data.py", "upstream.py", "cycle28.py", "pg0160/training.py")}
+
+
+def _resume_policy(previous, current):
+    """Only the exact pre-export trainer may omit its delivery policy."""
+    from particle_sliders.export_v2 import EXPORT_V2, RAW
+    if "export_policy" not in previous:
+        old = dict(current["implementation"], **{
+            "training.py": "207f3ba423ec8db76bdfa1313dc5a7f33afca6429ef10e11e1b21445ec51da37",
+            "upstream.py": "fd33ac79fff5137d5ac5ca727adbe25b3319b4e5a3fbb65ce6bd738282847a5b",
+        })
+        if previous.get("implementation") == old:
+            return RAW
+    elif (previous.get("implementation") == current["implementation"]
+          and previous["export_policy"] in (RAW, EXPORT_V2)):
+        return previous["export_policy"]
+    raise ValueError("Resume implementation or export policy differs")
 
 
 def train_particle(config, *, runner=None, guard=None, finished_probe=None):
@@ -40,6 +56,7 @@ def train_particle(config, *, runner=None, guard=None, finished_probe=None):
     if config.get("scope", "qkvo") != "qkvo":
         raise ValueError(f"{profile} requires Q/K/V/O scope")
     from particle_sliders.candidate_failure import CandidateGuard, FileRecord, GuardUnmeasured
+    from particle_sliders.export_v2 import EXPORT_V2, export_weights, verify_receipt, write_receipt
     from particle_sliders.weight_policy import require_no_weight_ema
     require_no_weight_ema(config.get("ema_decay"))
     config = dict(config, ema_decay=None)
@@ -74,7 +91,7 @@ def train_particle(config, *, runner=None, guard=None, finished_probe=None):
         training = prepare(model, slider, splits["train"])
         development = prepare(model, slider, splits["dev"])
         game = cycle28.make_game(model, slider, training, config, api)
-        contract = dict(config=config, identity=identity, data_sha256=digest(config["data"]),
+        contract = dict(config=config, identity=identity, data_sha256=digest(config["data"]), export_policy=EXPORT_V2,
                         upstream=api.identity, formulation=game.state_dict()["config"],
                         implementation=implementation_identity(),
                         development_sha256=prepared_identity(development),
@@ -93,8 +110,9 @@ def train_particle(config, *, runner=None, guard=None, finished_probe=None):
             old = {k:v for k,v in packet["contract"]["config"].items() if k not in {"output", "resume"}}
             new = {k:v for k,v in config.items() if k not in {"output", "resume"}}
             if old != new or any(packet["contract"].get(key) != contract[key] for key in
-                    ("data_sha256", "identity", "upstream", "implementation", "development_sha256")):
+                    ("data_sha256", "identity", "upstream", "development_sha256")):
                 raise ValueError("Resume recipe, runtime, data or base differs")
+            contract["export_policy"] = _resume_policy(packet["contract"], contract)
             if "game" not in packet:
                 raise ValueError("Historical particle checkpoints require their original environment")
             contract["initialization"] = packet["contract"]["initialization"]
@@ -147,16 +165,39 @@ def train_particle(config, *, runner=None, guard=None, finished_probe=None):
         if guard is not None:
             approved_checkpoint.verify()
             guard.require_selection(approved_checkpoint)
-        raw_metrics = metrics(model, slider, development)
+        contract_sha256 = digest(output / "contract.json")
         raw_path = output / "particle.safetensors"
-        save_file({k:v.detach().cpu().contiguous() for k,v in slider.state_dict().items()},
-                  str(raw_path), metadata={"weights_kind": "raw", "profile": profile,
-                      "model_identity": json.dumps(identity), "targets": json.dumps(slider.names),
-                      "engine": json.dumps(api.identity, sort_keys=True)})
+        # Keep continuations of a prompt in one fold, even when history lengths differ.
+        groups = [tuple(r["ids"][:r.get("prompt_tokens")]) for r in training]
+        policy = contract["export_policy"]
+        stamp = {"export_policy": policy} if policy == EXPORT_V2 else {}
+        with export_weights(game, policy=policy, groups=groups) as receipt:
+            save_file({k:v.detach().cpu().contiguous() for k,v in slider.state_dict().items()},
+                      str(raw_path), metadata={**stamp, "weights_kind": "raw", "profile": profile,
+                          "model_identity": json.dumps(identity), "targets": json.dumps(slider.names),
+                          "engine": json.dumps(api.identity, sort_keys=True)})
+        if policy == EXPORT_V2:
+            full_path = output / "continuation.pt" if completed < endpoint else Path(config["resume"])
+            write_receipt(raw_path, dict(receipt, contract_sha256=contract_sha256, steps=game.completed_steps,
+                                         training_sha256=digest(full_path)))
+            verify_receipt(raw_path)
         raw_sha256 = digest(raw_path)
+        # Reopen the actual teacher for every downstream measurement. The live
+        # game has already been restored and must never supply student targets.
+        slider.close()
+        slider = cycle28.WinnerSlider(model, profile=profile)
+        slider.load_state_dict(load_file(raw_path), strict=True)
+        if guard is not None and policy == EXPORT_V2:
+            delivered = FileRecord.from_path(raw_path.resolve())
+            guard.check_checkpoint(delivered, lambda: finished_probe(runner, slider, delivered))
+            guard.require_selection(delivered)
+        raw_metrics = metrics(model, slider, development)
         student, calibration = distill(slider, model, [r["ids"] for r in splits["calibration"]], api,
                                        rows=config.get("calibration_rows", 256))
-        save_file(student, str(output / "distilled.safetensors"))
+        if digest(raw_path) != raw_sha256:
+            raise ValueError("Qwen3.5 teacher changed during distillation")
+        parent = {"teacher_sha256": raw_sha256} if policy == EXPORT_V2 else None
+        save_file(student, str(output / "distilled.safetensors"), metadata=parent)
         write_json(output / "calibration.json", calibration)
         names = slider.names
         slider.close()
@@ -164,16 +205,23 @@ def train_particle(config, *, runner=None, guard=None, finished_probe=None):
         slider.load_state_dict(student, strict=True)
         student_metrics = metrics(model, slider, development)
         deltas = linear_deltas(slider)
-        save_file(deltas, str(output / "deltas.safetensors"))
+        save_file(deltas, str(output / "deltas.safetensors"), metadata=parent)
         result = dict(kind="particle-distilled", upstream=api.identity, metric="raw_hidden_rms",
                       steps=config["steps"], completed_steps=game.completed_steps, raw=raw_metrics,
                       selected="raw", student=student_metrics, initial=initial,
                       targets=names, elapsed_seconds=time.monotonic()-start,
-                      contract_sha256=digest(output / "contract.json"),
+                      contract_sha256=contract_sha256,
                       raw_sha256=raw_sha256,
+                      distilled_sha256=digest(output / "distilled.safetensors"),
                       deltas_sha256=digest(output / "deltas.safetensors"))
+        if policy == EXPORT_V2:
+            result["export_policy"] = policy
+            result["export_status"] = receipt["status"]
+            result["export_receipt_sha256"] = digest(str(raw_path) + ".export-v2.json")
         if approved_checkpoint is not None:
             result["assessed_full"] = asdict(approved_checkpoint)
+            if policy == EXPORT_V2:
+                result["assessed_teacher"] = asdict(delivered)
         write_json(output / "result.json", result)
         return result
     finally:

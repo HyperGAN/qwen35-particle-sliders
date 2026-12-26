@@ -11,7 +11,7 @@ achieved that yet. Nothing has been submitted to Delta League, and the research
 PR is closed.** The last training run has finished; no training job is currently
 running from this project session.
 
-Fresh `train-particle` and `search` runs use **particle-joint2-r16-v1**, the current leaderboard winner, with stock unified_v17 on ParticleGAN 0.17.0 and core 0.17.0. Shared-net branches (rank 16, alpha 8) each route into one shared 256×4 cloud and one shared width-384 mixing net. They attach to Q/K/V/O in full attention and the packed QKV and output projections in linear attention. The joint2 critic reads each input's native final-token [candidate, target, neutral] triplet in one spectrally normalized width-128 encoder and scores `0.5 * (J(c, t, n) - J(t, c, n))`, with sigma 0.15 and response scale 1. The final-token response supplies one position per input.
+Fresh `train-particle` and `search` runs use **particle-joint2-r16-v1**, the current leaderboard winner, with stock unified_v20 on ParticleGAN 0.18.1 and core 0.18.1. Shared-net branches (rank 16, alpha 8) each route into one shared 256×4 cloud and one shared width-384 mixing net. They attach to Q/K/V/O in full attention and the packed QKV and output projections in linear attention. The joint2 critic reads each input's native final-token [candidate, target, neutral] triplet in one spectrally normalized width-128 encoder and scores `0.5 * (J(c, t, n) - J(t, c, n))`, with sigma 0.15 and response scale 1. The final-token response supplies one position per input.
 
 The two-update, RAW/FULL replay and rank-16 student export check on a CPU random-weight Transformers Qwen3.5 model predates the joint2 port and used the anima-2b-v2 (cycle28) profile. The math results below belong to earlier experiments. Pretrained math gains and memory for this profile remain unmeasured.
 
@@ -150,6 +150,13 @@ the live model and RNG during observation. Assessments happen at the quarter
 boundaries. To resume, supply the exact `assessed-full-*.pt` file that passed
 at that boundary and choose a new output directory to preserve earlier artifacts. The search API takes a `guard_for(config)` callback and the
 same probe, and checks the final assessed FULL checkpoint before selection.
+
+For fresh paired runs, Export v2 uses training prompts to calibrate the up
+projections after the FULL checkpoint is saved. The probe also sees the
+reopened `particle.safetensors` with its own file identity. This is the
+teacher for student fitting and development metrics. Keep the adjacent
+`particle.safetensors.export-v2.json` receipt with it. Both the distilled
+adapter and linear deltas record the teacher's SHA-256 hash.
 
 A native finished-text qualification and probe still need to be bound for
 this deployment. Native training without them fails before loading the model.

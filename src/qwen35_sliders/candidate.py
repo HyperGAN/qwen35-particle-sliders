@@ -6,7 +6,7 @@ from safetensors import safe_open
 from safetensors.torch import load_file
 
 from .host import Slider
-from .cycle28 import CYCLE28, LEGACY, PAIRED, WinnerSlider, runtime
+from .cycle28 import CYCLE28, LEGACY, PAIRED, PROFILE, WinnerSlider, runtime
 
 
 # The paired RAW writer pinned core 8b5bdc5f and the ParticleGAN 0.16.2 wheel.
@@ -44,6 +44,57 @@ _PRE_JOINT2_PAIRED_ENGINE = {
 _ARCHIVED_PAIRED_ENGINES = (_PREVIOUS_PAIRED_ENGINE, _PRE_JOINT2_PAIRED_ENGINE)
 
 
+# Exact paired receipts from the final v17 product pin (core d19d5736).
+# Only the matching profile may replay these RAW weights.
+_V17_SOURCES = {
+    PROFILE: {
+        "joint2.py": "ee8de260250d4595eaccf8b5457f6022cefbea310c42eb20b63411a96ed5ef75",
+        "joint2_game.py": "5b064a07a9ea4622bd412b8b63fcc57979dfa7a4788886b1f2d8552451709cff",
+        "initialization.py": "a6a4d793cfa7433c95830351740e3a0b2e1bf3d1eae2bc927a39b0a7d859f5c5",
+        "reference.py": "76bc660d83b1083b65b6968587d7a63ecef1b552a623a70e45f7625346d6c027",
+        "engine.py": "83d92c417028d0eeaf9a5e4d648861429c97e174cdae1208da03ab054d91eac3"
+    },
+    CYCLE28: {
+        "anima_v2.py": "c3bc8b34fbde0dfdb72606acc14ac9eba3101d6d20d258c3c1ad67e81dc00f31",
+        "anima_v2_game.py": "deba39239544c1d27697e7af0e5eec2b92aa24d5b507d38a6042cdf03ffa89c5",
+        "initialization.py": "a6a4d793cfa7433c95830351740e3a0b2e1bf3d1eae2bc927a39b0a7d859f5c5",
+        "reference.py": "76bc660d83b1083b65b6968587d7a63ecef1b552a623a70e45f7625346d6c027",
+        "engine.py": "83d92c417028d0eeaf9a5e4d648861429c97e174cdae1208da03ab054d91eac3"
+    },
+}
+
+
+# Exact Unified v20 RAW receipts before the 0.18.1 performance patch (core 9700a8ef).
+_V180_SOURCES = {
+    PROFILE: {
+        "joint2.py": "dec278a1a330ec123e9f3695cc9a517d681cfb030f0b2acb4738cc7f0ece7dd7",
+        "joint2_game.py": "e92e6eb382c6b0a83b1703513e900781f0bb0cdc5be1d36e3a7831b4b20e4b19",
+        "initialization.py": "9d6e47ec05787c2a23f287698257a7e713c8484b3534b371e8837a21bd87dfd7",
+        "reference.py": "0c97a61475520cfe7ef52fd7380939b1f875e9e54cdaf774da1d2f914ff9e8e0",
+        "engine.py": "35f04aba98aca9bfa2a4fdf2f66b40f778d4b2223cb55b1db6681b58a9320458",
+        "_release.py": "db6f43d6417c734500ea4e91ea5e36d1abd3bc9f1767c02474542f214c68595d",
+    },
+    CYCLE28: {
+        "anima_v2.py": "f191d94f357b6487f086268df3b79d144e1edcfa90a924627f972a3e8c71f825",
+        "anima_v2_game.py": "a03dac1b293a1a5d79ddc90af73eae90de61d8a952838f243c84ea6c694f527e",
+        "initialization.py": "9d6e47ec05787c2a23f287698257a7e713c8484b3534b371e8837a21bd87dfd7",
+        "reference.py": "0c97a61475520cfe7ef52fd7380939b1f875e9e54cdaf774da1d2f914ff9e8e0",
+        "engine.py": "35f04aba98aca9bfa2a4fdf2f66b40f778d4b2223cb55b1db6681b58a9320458",
+        "_release.py": "db6f43d6417c734500ea4e91ea5e36d1abd3bc9f1767c02474542f214c68595d",
+    },
+}
+
+
+def archived_engines(profile):
+    v180 = dict(profile=profile, core_version="0.18.0", core_sources=_V180_SOURCES[profile],
+                particlegan_version="0.18.0",
+                particlegan_sources_sha256="2ff2bf68b151afe1c44821eee467d5e0050d9f89bb109563bae6ffa9aefb8ea4")
+    previous = dict(profile=profile, core_version="0.17.0", core_sources=_V17_SOURCES[profile],
+                    particlegan_version="0.17.0",
+                    particlegan_sources_sha256="c914f1e84e32fbd235fba3ef2ce961d810d13a4d598b2a524ade15e2707ae8dd")
+    return (v180, previous) + (_ARCHIVED_PAIRED_ENGINES if profile == CYCLE28 else ())
+
+
 @contextmanager
 def applied_teacher(model, path, strength, upstream=None, *, expose_slider=False, model_identity=None):
     if path is None:
@@ -64,6 +115,11 @@ def applied_teacher(model, path, strength, upstream=None, *, expose_slider=False
         meta = artifact.metadata() or {}
         if meta.get("weights_kind") != "raw":
             raise ValueError("Teacher requires explicit raw-weight provenance")
+        if "export_policy" in meta:
+            from particle_sliders.export_receipt import EXPORT_V2, verify_receipt
+            if meta["export_policy"] != EXPORT_V2:
+                raise ValueError("Unknown Qwen3.5 teacher export policy")
+            verify_receipt(path)
     profile = meta.get("profile", LEGACY)
     api = runtime(profile, upstream)
     slider = WinnerSlider(model, profile=profile) if profile in PAIRED else Slider(model, api)
@@ -71,7 +127,7 @@ def applied_teacher(model, path, strength, upstream=None, *, expose_slider=False
         engine = api.identity
         if profile in PAIRED:
             engine = json.loads(meta["engine"])
-            admitted = (api.identity,) + (_ARCHIVED_PAIRED_ENGINES if profile == CYCLE28 else ())
+            admitted = (api.identity,) + archived_engines(profile)
             if engine not in admitted:
                 raise ValueError("Qwen3.5 RAW was exported from a different engine cohort")
         if "targets" in meta:

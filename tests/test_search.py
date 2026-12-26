@@ -45,7 +45,7 @@ def search_fixture(tmp_path, monkeypatch):
     monkeypatch.setattr(search_module, 'evaluate_math', evaluate)
     spec = dict(output=str(tmp_path/'search'),
         development=dict(offset=0, limit=2, seed=1000, max_tokens=8192),
-        base=dict(workspace='fixture',data=str(data),device='cpu',seed=7,steps=2,batch=2,
+        base=dict(workspace='fixture',data=str(data),device='cpu',cpu_threads=1,seed=7,steps=2,batch=2,
                   checkpoint_every=1,calibration_rows=32),
         trials=[dict(lr=1e-5),dict(lr=2e-5)],final_steps=3)
     return spec,calls
@@ -114,6 +114,8 @@ def test_search_rejects_a_different_off_baseline(search_fixture):
 
 
 @pytest.mark.parametrize('filename,message', [('particle.safetensors', 'Cached RAW artifact differs'),
+                                               ('distilled.safetensors', 'Cached distilled student differs'),
+                                               ('particle.safetensors.export-v2.json', 'SHA-256|receipt'),
                                                ('deltas.safetensors', 'Cached distilled deltas differ')])
 def test_cached_search_refuses_replaced_weights(search_fixture, filename, message):
     spec, calls = search_fixture
