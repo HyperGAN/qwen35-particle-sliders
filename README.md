@@ -151,6 +151,13 @@ boundaries. To resume, supply the exact `assessed-full-*.pt` file that passed
 at that boundary and choose a new output directory to preserve earlier artifacts. The search API takes a `guard_for(config)` callback and the
 same probe, and checks the final assessed FULL checkpoint before selection.
 
+For fresh paired runs, Export v2 uses training prompts to calibrate the up
+projections after the FULL checkpoint is saved. The probe also sees the
+reopened `particle.safetensors` with its own file identity. This is the
+teacher for student fitting and development metrics. Keep the adjacent
+`particle.safetensors.export-v2.json` receipt with it. Both the distilled
+adapter and linear deltas record the teacher's SHA-256 hash.
+
 A native finished-text qualification and probe still need to be bound for
 this deployment. Native training without them fails before loading the model.
 

@@ -40,6 +40,27 @@ def checked_result(config, upstream):
         raise ValueError('Cached RAW artifact differs from the completed run')
     if result.get('deltas_sha256') != digest(root/'deltas.safetensors'):
         raise ValueError('Cached distilled deltas differ from the completed run')
+    if config.get("profile", PROFILE) in PAIRED:
+        from particle_sliders.export_v2 import EXPORT_V2, verify_receipt
+        from safetensors import safe_open
+        teacher = root / "particle.safetensors"
+        receipt = verify_receipt(teacher)
+        full = root / "continuation.pt"
+        if not full.exists() and config.get("resume"):
+            full = Path(config["resume"])
+        if (contract.get("export_policy") != EXPORT_V2 or result.get("export_policy") != EXPORT_V2
+                or receipt["status"] != result.get("export_status")
+                or receipt.get("training_sha256") != digest(full)
+                or receipt.get("contract_sha256") != result["contract_sha256"]
+                or receipt.get("steps") != result["completed_steps"]
+                or result.get("export_receipt_sha256") != digest(str(teacher) + ".export-v2.json")):
+            raise ValueError("Cached teacher export receipt differs from the completed run")
+        if result.get("distilled_sha256") != digest(root / "distilled.safetensors"):
+            raise ValueError("Cached distilled student differs from the completed run")
+        for name in ("distilled.safetensors", "deltas.safetensors"):
+            with safe_open(root / name, framework="pt") as artifact:
+                if (artifact.metadata() or {}).get("teacher_sha256") != result["raw_sha256"]:
+                    raise ValueError("Cached student has a different teacher")
     off = result['initial']
     for key in ('raw', 'student'):
         values = result[key]
@@ -146,6 +167,11 @@ def search(spec, *, guard_for=None, finished_probe=None):
                 raise GuardUnmeasured("Qwen3.5 result does not bind the final candidate checkpoint")
             checkpoint.verify()
             guard.require_selection(checkpoint)
+            if config.get("profile", PROFILE) in PAIRED:
+                teacher = FileRecord.from_path((Path(config["output"]) / "particle.safetensors").resolve())
+                if teacher != FileRecord(**result["assessed_teacher"]):
+                    raise GuardUnmeasured("Qwen3.5 assessment differs from the delivered teacher")
+                guard.require_selection(teacher)
         return result, comparison
 
     # A replay can stop on a new guard verdict or unfinished answers. Only a
